@@ -167,6 +167,24 @@ resource psql_db 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2025-08-01
   }
 }
 
+resource web_farm 'Microsoft.Web/serverfarms@2025-03-01' = {
+  name: 'asp-${application}-${env}'
+  location: region
+  sku: 'B1'
+  kind: 'linux'
+}
+
+resource web_app 'Microsoft.Web/sites@2025-03-01' = {
+  name: 'wa-${application}-${env}'
+  location: region
+  properties: {
+    serverFarmId: web_farm.id
+    siteConfig: {
+      linuxFxVersion: 'PHP|8.5'
+    }
+  }  
+}
+
 resource mi 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   name: 'mi-${application}-${env}'
   location: region
