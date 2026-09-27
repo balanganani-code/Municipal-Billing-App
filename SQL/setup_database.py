@@ -1,10 +1,11 @@
+import os
 import psycopg
 
 conn = psycopg.connect(
-    host="psql-billingplatform-dev.postgres.database.azure.com",
-    dbname="db_billingplatform",
-    user="sqlAdm",
-    password="p@ssw0rd",
+    host=os.environ["DB_HOST"],
+    dbname=os.environ["DB_NAME"],
+    user=os.environ["DB_USER"],
+    password=os.environ["DB_PASSWORD"],
     port=5432,
     sslmode="require"
 )

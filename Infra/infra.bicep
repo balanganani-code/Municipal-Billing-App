@@ -137,6 +137,42 @@ resource pe_keyvault 'Microsoft.Network/privateEndpoints@2025-07-01' = {
   }
 }
 
+resource kv_secret_db_host 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
+  parent: keyvault
+  name: 'db-host'
+
+  properties: {
+    value: '${psql.name}.postgres.database.azure.com'
+  }
+}
+
+resource kv_secret_db_name 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
+  parent: keyvault
+  name: 'db-name'
+
+  properties: {
+    value: psql_db.name
+  }
+}
+
+resource kv_secret_db_user 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
+  parent: keyvault
+  name: 'db-user'
+
+  properties: {
+    value: sql_server_local_admin
+  }
+}
+
+resource kv_secret_db_password 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
+  parent: keyvault
+  name: 'db-password'
+
+  properties: {
+    value: sql_server_password
+  }
+}
+
 resource pe_keyvault_dns 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2025-07-01' = {
   parent: pe_keyvault
   name: 'default'
@@ -286,6 +322,24 @@ resource api_app 'Microsoft.Web/sites@2025-03-01' = {
     serverFarmId: web_farm.id
     siteConfig: {
       linuxFxVersion: 'PYTHON|3.14'
+      appSettings: [
+        {
+          name: 'DB_HOST'
+          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_db_host.properties.secretUri})'
+        }
+        {
+          name: 'DB_NAME'
+          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_db_name.properties.secretUri})'
+        }
+        {
+          name: 'DB_USER'
+          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_db_user.properties.secretUri})'
+        }
+        {
+          name: 'DB_PASSWORD'
+          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_db_password.properties.secretUri})'
+        }
+      ]
     }
     virtualNetworkSubnetId: snet_app.id
     httpsOnly: true
