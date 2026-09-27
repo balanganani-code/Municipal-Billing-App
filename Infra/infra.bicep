@@ -34,7 +34,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2025-07-01' = {
 
 resource snet_data 'Microsoft.Network/virtualNetworks/subnets@2025-07-01' = {
   parent:vnet
-  name: 'snet-data-dev'
+  name: 'snet-data-${env}'
     properties: {
       addressPrefix: '172.16.0.0/25'
     }  
@@ -42,7 +42,7 @@ resource snet_data 'Microsoft.Network/virtualNetworks/subnets@2025-07-01' = {
 
 resource snet_psql 'Microsoft.Network/virtualNetworks/subnets@2025-07-01' = {
   parent:vnet
-  name: 'snet-psql-dev'
+  name: 'snet-psql-${env}'
     properties: {
       addressPrefix: '172.16.0.128/25'
       delegations: [
@@ -61,7 +61,7 @@ resource snet_psql 'Microsoft.Network/virtualNetworks/subnets@2025-07-01' = {
 
 resource snet_app 'Microsoft.Network/virtualNetworks/subnets@2025-07-01' = {
   parent:vnet
-  name: 'snet-app-dev'
+  name: 'snet-app-${env}'
   properties: {
     addressPrefix: '172.16.1.0/25'
     delegations: [
@@ -136,6 +136,48 @@ resource pe_keyvault 'Microsoft.Network/privateEndpoints@2025-07-01' = {
   }
 }
 
+resource pe_keyvault_dns 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2025-07-01' = {
+  parent: pe_keyvault
+  name: 'default'
+
+  properties: {
+    privateDnsZoneConfigs: [
+      {
+        name: 'keyvault'
+        properties: {
+          privateDnsZoneId: private_dns_keyvault.id
+        }
+      }
+    ]
+  }
+}
+
+resource postgres_dns_link 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = {
+  parent: private_dns_postgres
+  name: 'link-postgres-${application}-${env}'
+  location: 'global'
+
+  properties: {
+    virtualNetwork: {
+      id: vnet.id
+    }
+    registrationEnabled: false
+  }
+}
+
+resource keyvault_dns_link 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = {
+  parent: private_dns_keyvault
+  name: 'link-keyvault-${application}-${env}'
+  location: 'global'
+
+  properties: {
+    virtualNetwork: {
+      id: vnet.id
+    }
+    registrationEnabled: false
+  }
+}
+
 resource psql 'Microsoft.DBforPostgreSQL/flexibleServers@2025-08-01' = {
   name: 'psql-${application}-${env}'
   location: region
@@ -169,6 +211,9 @@ resource psql 'Microsoft.DBforPostgreSQL/flexibleServers@2025-08-01' = {
       storageSizeGB: 64
     }    
   }
+  dependsOn: [
+    postgres_dns_link
+  ]
 }
 
 resource sql_admins 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2025-08-01' = {
@@ -190,8 +235,13 @@ resource psql_db 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2025-08-01
   }
 }
 
-resource mi 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
-  name: 'mi-${application}-${env}'
+resource mi_wa 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
+  name: 'mi-wa-${application}-${env}'
+  location: region
+}
+
+resource mi_api 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
+  name: 'mi-api-${application}-${env}'
   location: region
 }
 
@@ -218,17 +268,18 @@ resource web_app 'Microsoft.Web/sites@2025-03-01' = {
     }
     virtualNetworkSubnetId: snet_app.id
     httpsOnly: true
+    keyVaultReferenceIdentity: mi_wa.id
   }
   identity: {
     type: 'UserAssigned'
     userAssignedIdentities: {
-      '${mi.id}': {}
+      '${mi_wa.id}': {}
     }
   } 
 }
 
 resource api_app 'Microsoft.Web/sites@2025-03-01' = {
-  name: 'wa-api-${application}-${env}'
+  name: 'api-${application}-${env}'
   location: region
   properties: {
     serverFarmId: web_farm.id
@@ -237,11 +288,12 @@ resource api_app 'Microsoft.Web/sites@2025-03-01' = {
     }
     virtualNetworkSubnetId: snet_app.id
     httpsOnly: true
+    keyVaultReferenceIdentity: mi_api.id
   }
   identity: {
     type: 'UserAssigned'
     userAssignedIdentities: {
-      '${mi.id}': {}
+      '${mi_api.id}': {}
     }
   } 
 }
@@ -251,13 +303,24 @@ var keyVaultSecretsUserRoleDefinitionId = subscriptionResourceId(
   '4633458b-17de-408a-b874-0445c86b69e6'
 )
 
-resource kv_secrets_user_role 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(keyvault.id, mi.id, keyVaultSecretsUserRoleDefinitionId)
+resource kv_secrets_user_role_wa 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(keyvault.id, mi_wa.id, keyVaultSecretsUserRoleDefinitionId)
   scope: keyvault
 
   properties: {
     roleDefinitionId: keyVaultSecretsUserRoleDefinitionId
-    principalId: mi.properties.principalId
+    principalId: mi_wa.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource kv_secrets_user_role_api 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(keyvault.id, mi_api.id, keyVaultSecretsUserRoleDefinitionId)
+  scope: keyvault
+
+  properties: {
+    roleDefinitionId: keyVaultSecretsUserRoleDefinitionId
+    principalId: mi_api.properties.principalId
     principalType: 'ServicePrincipal'
   }
 }
