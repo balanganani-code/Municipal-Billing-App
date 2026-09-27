@@ -1,6 +1,6 @@
-CREATE SCHEMA users;
-CREATE SCHEMA billing;
-CREATE SCHEMA rates;
+CREATE SCHEMA IF NOT EXISTS users;
+CREATE SCHEMA IF NOT EXISTS billing;
+CREATE SCHEMA IF NOT EXISTS rates;
 
 CREATE TABLE IF NOT EXISTS users.user (
     account_id BIGSERIAL PRIMARY KEY,
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS rates.property (
     city VARCHAR(255) NOT NULL,
     postal_code INT NOT NULL,
     zoning VARCHAR(255) NOT NULL,
-    date_of_evaluation DATE NOT NULL,
+    date_of_evaluation DATE,
     prepaid_electricity BOOLEAN NOT NULL,
     account_owner INT,
     CONSTRAINT fk_account_owner FOREIGN KEY (account_owner) REFERENCES users.user(account_id)
@@ -61,23 +61,24 @@ CREATE TABLE IF NOT EXISTS billing.payment (
     CONSTRAINT fk_invoice_id FOREIGN KEY (invoice_id) REFERENCES billing.invoice(invoice_id)
 );
 
-CREATE TABLE IF NOT EXISTS billing.tarrif (
-    tarrif_id BIGSERIAL PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS billing.tariff (
+    tariff_id BIGSERIAL PRIMARY KEY,
     service_type VARCHAR(255) NOT NULL,
     description VARCHAR(255),
     rate FLOAT NOT NULL,
-    effective_from FLOAT NOT NULL,
-    effective_to FLOAT NOT NULL
+    effective_from FLOAT,
+    effective_to FLOAT,
+    current BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS billing.invoice_item (
     invoice_item_id BIGSERIAL PRIMARY KEY,
     date_captured DATE,
     service_type VARCHAR(255) NOT NULL,
-    reading INT,
-    CONSTRAINT fk_reading FOREIGN KEY (reading) REFERENCES rates.service_reading(service_reading_id)
+    service_reading INT,
+    CONSTRAINT fk_service_reading FOREIGN KEY (service_reading) REFERENCES rates.service_reading(service_reading_id),
     invoice_id INT,
-    CONSTRAINT fk_invoice_id FOREIGN KEY (invoice_id) REFERENCES billing.invoice(invoice_id)
-    tarrif_id INT,
-    CONSTRAINT fk_tarrif FOREIGN KEY (tarrif_id) REFERENCES billing.tarrif(tarrif_id)
+    CONSTRAINT fk_invoice_id FOREIGN KEY (invoice_id) REFERENCES billing.invoice(invoice_id),
+    tariff_id INT,
+    CONSTRAINT fk_tariff_id FOREIGN KEY (tariff_id) REFERENCES billing.tariff(tariff_id)
 )
