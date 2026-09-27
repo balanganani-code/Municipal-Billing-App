@@ -227,6 +227,25 @@ resource web_app 'Microsoft.Web/sites@2025-03-01' = {
   } 
 }
 
+resource api_app 'Microsoft.Web/sites@2025-03-01' = {
+  name: 'wa-api-${application}-${env}'
+  location: region
+  properties: {
+    serverFarmId: web_farm.id
+    siteConfig: {
+      linuxFxVersion: 'PYTHON|3.15'
+    }
+    virtualNetworkSubnetId: snet_app.id
+    httpsOnly: true
+  }
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${mi.id}': {}
+    }
+  } 
+}
+
 var keyVaultSecretsUserRoleDefinitionId = subscriptionResourceId(
   'Microsoft.Authorization/roleDefinitions',
   '4633458b-17de-408a-b874-0445c86b69e6'
