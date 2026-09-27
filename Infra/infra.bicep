@@ -20,6 +20,7 @@ param sql_server_entra_SID string
 
 var region = resourceGroup().location
 var tenantID = subscription().tenantId
+var uniqueSuffix = uniqueString(resourceGroup().id)
 
 
 resource vnet 'Microsoft.Network/virtualNetworks@2025-07-01' = {
@@ -259,7 +260,7 @@ resource web_farm 'Microsoft.Web/serverfarms@2025-03-01' = {
 }
 
 resource web_app 'Microsoft.Web/sites@2025-03-01' = {
-  name: 'wa-${application}-${env}'
+  name: 'wa-${application}-${env}-${uniqueSuffix}'
   location: region
   properties: {
     serverFarmId: web_farm.id
@@ -279,7 +280,7 @@ resource web_app 'Microsoft.Web/sites@2025-03-01' = {
 }
 
 resource api_app 'Microsoft.Web/sites@2025-03-01' = {
-  name: 'api-${application}-${env}'
+  name: 'api-${application}-${env}-${uniqueSuffix}'
   location: region
   properties: {
     serverFarmId: web_farm.id
@@ -295,7 +296,10 @@ resource api_app 'Microsoft.Web/sites@2025-03-01' = {
     userAssignedIdentities: {
       '${mi_api.id}': {}
     }
-  } 
+  }
+  dependsOn: [
+    web_app
+  ]
 }
 
 var keyVaultSecretsUserRoleDefinitionId = subscriptionResourceId(
