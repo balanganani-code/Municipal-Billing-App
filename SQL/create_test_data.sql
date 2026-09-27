@@ -1,16 +1,3 @@
--- CLEAR EXISTING TEST DATA
-
-TRUNCATE TABLE
-    billing.payment,
-    billing.invoice_item,
-    billing.invoice,
-    billing.tariff,
-    rates.service_reading,
-    rates.valuation,
-    rates.property,
-    users.user
-RESTART IDENTITY CASCADE;
-
 -- USERS
 
 INSERT INTO users.user

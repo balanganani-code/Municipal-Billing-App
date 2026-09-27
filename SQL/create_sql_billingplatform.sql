@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS users.user (
     first_name VARCHAR(100) NOT NULL,
     last_name VARCHAR(100) NOT NULL,
     cellphone_number VARCHAR(10) NOT NULL
-        check (cellphone_number ~ '^[0-9]{10}$')
+        check (cellphone_number ~ '^[0-9]{10}$'),
+    external_object_id VARCHAR(255) UNIQUE
 );
 
 CREATE TABLE IF NOT EXISTS rates.property (
