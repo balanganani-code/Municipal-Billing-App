@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS rates.property (
     zoning VARCHAR(255) NOT NULL,
     date_of_evaluation DATE,
     prepaid_electricity BOOLEAN NOT NULL,
-    account_owner INT,
+    account_owner BIGINT,
     CONSTRAINT fk_account_owner FOREIGN KEY (account_owner) REFERENCES users.user(account_id)
 );
 
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS rates.valuation (
     valuation_id BIGSERIAL PRIMARY KEY,
     valuation FLOAT NOT NULL,
     date_of_valuation DATE NOT NULL,
-    property_id INT,
+    property_id BIGINT,
     CONSTRAINT fk_property_id FOREIGN KEY (property_id) REFERENCES rates.property(property_id)
 );
 
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS rates.service_reading (
     service_type VARCHAR(255) NOT NULL,
     date_of_reading DATE NOT NULL,
     reading FLOAT NOT NULL,
-    property_id INT,
+    property_id BIGINT,
     CONSTRAINT fk_property_id FOREIGN KEY (property_id) REFERENCES rates.property(property_id)
 );
 
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS billing.invoice (
     due_date DATE NOT NULL,
     amount FLOAT NOT NULL,
     status VARCHAR(255),
-    property_id INT,
+    property_id BIGINT,
     CONSTRAINT fk_property_id FOREIGN KEY (property_id) REFERENCES rates.property(property_id) 
 );
 
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS billing.payment (
     payment_id BIGSERIAL PRIMARY KEY,
     amount FLOAT NOT NULL,
     date_paid DATE,
-    invoice_id INT,
+    invoice_id BIGINT,
     CONSTRAINT fk_invoice_id FOREIGN KEY (invoice_id) REFERENCES billing.invoice(invoice_id)
 );
 
@@ -76,10 +76,23 @@ CREATE TABLE IF NOT EXISTS billing.invoice_item (
     invoice_item_id BIGSERIAL PRIMARY KEY,
     date_captured DATE,
     service_type VARCHAR(255) NOT NULL,
-    service_reading INT,
+    service_reading BIGINT,
     CONSTRAINT fk_service_reading FOREIGN KEY (service_reading) REFERENCES rates.service_reading(service_reading_id),
-    invoice_id INT,
+    invoice_id BIGINT,
     CONSTRAINT fk_invoice_id FOREIGN KEY (invoice_id) REFERENCES billing.invoice(invoice_id),
-    tariff_id INT,
+    tariff_id BIGINT,
     CONSTRAINT fk_tariff_id FOREIGN KEY (tariff_id) REFERENCES billing.tariff(tariff_id)
-)
+);
+
+CREATE TABLE IF NOT EXISTS billing.query (
+    query_id BIGSERIAL PRIMARY KEY,
+    account_id BIGINT,
+    CONSTRAINT fk_account_id FOREIGN KEY (account_id) REFERENCES users.user(account_id),
+    invoice_id BIGINT,
+    CONSTRAINT fk_invoice_id FOREIGN KEY (invoice_id) REFERENCES billing.invoice(invoice_id),
+    category VARCHAR(100) NOT NULL,
+    description VARCHAR(1000) NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT "Open",
+    created_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_date TIMESTAMP
+);

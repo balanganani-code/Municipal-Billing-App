@@ -380,3 +380,13 @@ VALUES
 UPDATE billing.invoice
 SET status = 'Paid'
 WHERE invoice_id IN (1, 2, 3, 4);
+
+
+-- QUERIES
+
+INSERT INTO billing.query 
+    (account_id, invoice_id, category, description, status, created_date, resolved_date)
+VALUES
+    (1, 1, 'Incorrect Water Reading', 'The water usage on the invoice appears higher than the meter reading.', 'Open', '2026-08-10 09:30:00', NULL),
+    (2, 3, 'Payment Missing', 'A payment was made but does not appear on the invoice.', 'Under Review', '2026-08-12 11:15:00', NULL),
+    (3, 5, 'Incorrect Charge', 'The refuse removal charge appears to be incorrect.', 'Resolved', '2026-07-15 14:00:00', '2026-07-18 10:30:00');
