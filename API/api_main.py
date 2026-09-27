@@ -1,7 +1,7 @@
-from fastapi import FastApi
+from fastapi import FastAPI, HTTPException
 from database import get_connection
 
-app = FastApi(title="Billing Platform API", version="1.0")
+app = FastAPI(title="Billing Platform API", version="1.0")
 
 @app.get("/health")
 def health():
@@ -13,14 +13,12 @@ def health():
 
 @app.get("/health/database")
 def database_health():
-    conn = get_connection()
+    conn = None
 
     try:
+        conn = get_connection()
         with conn.cursor() as cur:
             cur.execute("SELECT 1;")
-            result = cur.fetchone()
-
-        conn.close()
 
         return {
             "status":"ok",
@@ -33,3 +31,37 @@ def database_health():
             detail="Database connection failed"
         )
 
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/properties")
+def properties():
+    conn = None
+
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute("""
+            SELECT
+                *
+            FROM rates.property 
+            ORDER BY property_id;
+            """)
+
+            properties = cur.fetchall()
+
+        return properties
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve properties"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+        
