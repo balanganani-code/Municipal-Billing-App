@@ -285,7 +285,7 @@ resource api_app 'Microsoft.Web/sites@2025-03-01' = {
   properties: {
     serverFarmId: web_farm.id
     siteConfig: {
-      linuxFxVersion: 'PYTHON|3.15'
+      linuxFxVersion: 'PYTHON|3.14'
     }
     virtualNetworkSubnetId: snet_app.id
     httpsOnly: true
