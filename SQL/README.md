@@ -6,7 +6,4 @@ To load the sql with test data:
 
 cd /home/site/wwwroot
 tar --zstd -xf output.tar.zst
-source antenv/bin/activate
-python --version
-python -c "import psycopg; print(psycopg.__version__)"
 python setup_database.py
