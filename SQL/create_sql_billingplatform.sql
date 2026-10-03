@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS billing.query (
     CONSTRAINT fk_invoice_id FOREIGN KEY (invoice_id) REFERENCES billing.invoice(invoice_id),
     category VARCHAR(100) NOT NULL,
     description VARCHAR(1000) NOT NULL,
-    status VARCHAR(50) NOT NULL DEFAULT "Open",
+    status VARCHAR(50) NOT NULL DEFAULT 'Open',
     created_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     resolved_date TIMESTAMP
 );
