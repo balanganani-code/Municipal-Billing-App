@@ -1,7 +1,31 @@
 from fastapi import FastAPI, HTTPException
 from database import get_connection
+from pydantic import BaseModel, Field, EmailStr
+from typing import Literal
 
 app = FastAPI(title="Billing Platform API", version="1.0")
+
+##PUT API JSON HANDLING
+
+class QueryCreate(BaseModel):
+    account_id: int
+    invoice_id: int | None = None
+    category: str
+    description: str
+
+
+class PaymentCreate(BaseModel):
+    amount: float = Field(gt=0)
+
+
+class QueryUpdate(BaseModel):
+    status: Literal["Open", "Under Review", "Resolved"]
+
+
+class ProfileUpdate(BaseModel):
+    email: EmailStr | None = None
+    cellphone_number: str | None = Field(default=None, pattern=r"^[0-9]{10}$")
+
 
 ##HEALTH CHECKS
 
@@ -448,6 +472,131 @@ def get_user_summary(account_id: int):
             conn.close()
 
 
+@app.get("/api/users/{account_id}/profile")
+def get_user_profile(account_id: int):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT
+                    account_id,
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number
+                FROM users.user
+                WHERE account_id = %s;
+            """, (account_id,))
+
+            profile = cur.fetchone()
+
+            if not profile:
+                raise HTTPException(
+                    status_code=404,
+                    detail="User not found"
+                )
+
+        return profile
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve profile"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.put("/api/users/{account_id}/profile")
+def update_profile(account_id:int, profile:ProfileUpdate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            ##Confirm user exists
+            cur.execute("""
+                SELECT 
+                    account_id,
+                    email,
+                    cellphone_number
+                FROM users.user
+                WHERE account_id = %s;
+            """, (account_id,))
+
+            user = cur.fetchone()
+
+            if not user:
+                raise HTTPException(
+                    status_code=404,
+                    detail="User not found"
+                )
+
+            if profile.cellphone_number is None:
+                cellphone_number = user["cellphone_number"]
+            else:
+                cellphone_number = profile.cellphone_number
+
+            if profile.email is None:
+                email = user["email"]
+            else:
+                email = profile.email
+
+            cur.execute("""
+                UPDATE users.user
+                SET
+                    email = %s,
+                    cellphone_number = %s
+                WHERE account_id = %s
+                RETURNING
+                    account_id,
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number;
+                """, (
+                    email,
+                    cellphone_number,
+                    account_id
+                ))
+
+            updated_profile = cur.fetchone()
+
+        conn.commit()
+
+        return updated_profile
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update profile"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+ 
+
 ##PROPERTIES
 
 @app.get("/api/properties")
@@ -614,6 +763,110 @@ def get_readings(property_id:int):
             conn.close()        
 
 
+@app.get("/api/properties/{property_id}/readings/{service_type}")
+def get_service_reading(property_id:int, service_type:str):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            ##Confirm property exists
+            cur.execute("""
+                SELECT property_id
+                FROM rates.property
+                WHERE property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            cur.execute("""
+                SELECT *
+                FROM rates.service_reading
+                WHERE property_id = %s
+                AND LOWER(service_type) = LOWER(%s)
+                ORDER BY date_of_reading DESC;
+            """, (
+                property_id, 
+                service_type
+            ))
+
+            service_readings = cur.fetchall()
+
+            property[f"{service_type.lower()}"] = service_readings
+
+        return property
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve service readings"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/properties/{property_id}/invoices")
+def get_property_invoices(property_id:int):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            #Check if property exists
+            cur.execute("""
+                SELECT *
+                FROM rates.property
+                WHERE property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            cur.execute("""
+                SELECT *
+                FROM billing.invoice
+                WHERE property_id = %s
+                ORDER BY generated_date DESC
+            """, (property_id,))
+
+            invoices = cur.fetchall()
+
+        property["invoices"] = invoices
+
+        return property
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve invoices"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+            
 ##INVOICES
 
 
@@ -735,6 +988,109 @@ def get_invoice_payments(invoice_id:int):
         raise HTTPException(
             status_code=500,
             detail="Failed to retrieve invoice payments"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.post("/api/invoices/{invoice_id}/payments", status_code=201)
+def create_payment(invoice_id: int, payment: PaymentCreate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            # Check if invoice exists
+            cur.execute("""
+                SELECT *
+                FROM billing.invoice
+                WHERE invoice_id = %s;
+            """, (invoice_id,))
+
+            invoice = cur.fetchone()
+
+            if not invoice:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Invoice not found"
+                )
+
+            # Get total already paid
+            cur.execute("""
+                SELECT COALESCE(SUM(amount), 0) AS total_paid
+                FROM billing.payment
+                WHERE invoice_id = %s;
+            """, (invoice_id,))
+
+            payment_total = cur.fetchone()
+
+            total_paid = payment_total["total_paid"]
+            outstanding_balance = invoice["amount"] - total_paid
+
+            if outstanding_balance <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invoice is already paid"
+                )
+
+            if payment.amount > outstanding_balance:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Payment exceeds outstanding balance of {outstanding_balance}"
+                )
+
+            # Create payment
+            cur.execute("""
+                INSERT INTO billing.payment (
+                    amount,
+                    date_paid,
+                    invoice_id
+                )
+                VALUES (%s, CURRENT_DATE, %s)
+                RETURNING *;
+            """, (
+                payment.amount,
+                invoice_id
+            ))
+
+            created_payment = cur.fetchone()
+
+            # Work out balance after payment
+            outstanding_balance -= payment.amount
+
+            # Update invoice if fully paid
+            if outstanding_balance == 0:
+                cur.execute("""
+                    UPDATE billing.invoice
+                    SET status = 'Paid'
+                    WHERE invoice_id = %s;
+                """, (invoice_id,))
+
+        conn.commit()
+
+        return {
+            "payment": created_payment,
+            "outstanding_balance": outstanding_balance,
+            "invoice_status": "Paid" if outstanding_balance == 0 else "Unpaid"
+        }
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+        raise
+
+    except Exception as e:
+        if conn:
+            conn.rollback()
+
+        print("Create payment error:", str(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create payment"
         )
 
     finally:
@@ -879,6 +1235,158 @@ def get_query(query_id:int):
         if conn:
             conn.close()    
 
+
+@app.post("/api/queries", status_code=201)
+def create_query(query: QueryCreate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT account_id
+                FROM users.user
+                WHERE account_id = %s;
+            """, (query.account_id,))
+
+            user = cur.fetchone()
+
+            if not user:
+                raise HTTPException(
+                    status_code=404,
+                    detail="User not found"
+                )
+            
+            #Confirm if invoice exists
+            if query.invoice_id is not None:
+                cur.execute("""
+                    SELECT invoice_id
+                    FROM billing.invoice
+                    WHERE invoice_id = %s;
+                """, (query.invoice_id,))
+
+                invoice = cur.fetchone()
+
+                if not invoice:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Invoice not found"
+                    )
+
+            cur.execute("""
+                INSERT INTO billing.query(
+                    account_id,
+                    invoice_id,
+                    category,
+                    description
+                )
+                VALUES (%s, %s, %s, %s)
+                RETURNING *;
+            """, (
+                query.account_id,
+                query.invoice_id,
+                query.category,
+                query.description
+            ))
+
+            created_query = cur.fetchone()
+
+        conn.commit()
+
+        return created_query 
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create query"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.put("/api/queries/{query_id}/status")
+def update_query(query_id:int, updatequery: QueryUpdate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            #Confirm if query exists
+
+            cur.execute("""
+                SELECT query_id
+                FROM billing.query
+                WHERE query_id = %s;
+            """, (query_id,))
+
+            query = cur.fetchone()
+
+            if not query:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Query not found"
+                )
+
+            if updatequery.status == "Resolved":
+                cur.execute("""
+                    UPDATE billing.query
+                    SET
+                        status = %s,
+                        resolved_date = CURRENT_DATE
+                    WHERE query_id = %s
+                    RETURNING *;
+                """, (
+                    updatequery.status,
+                    query_id                    
+                ))
+            else:
+                cur.execute("""
+                    UPDATE billing.query
+                    SET
+                        status = %s,
+                        resolved_date = NULL
+                    WHERE query_id = %s
+                    RETURNING *
+                """, (
+                    updatequery.status,
+                    query_id                    
+                ))
+
+            updated_query = cur.fetchone()
+
+        conn.commit()
+        
+        return updated_query
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update query"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+        
 
 ##TARIFF
 
