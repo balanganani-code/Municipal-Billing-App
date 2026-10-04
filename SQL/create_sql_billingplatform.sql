@@ -20,7 +20,15 @@ CREATE TABLE IF NOT EXISTS rates.property (
     suburb VARCHAR(255)NOT NULL,
     city VARCHAR(255) NOT NULL,
     postal_code INT NOT NULL,
-    zoning VARCHAR(255) NOT NULL,
+    zoning VARCHAR(255) NOT NULL
+        CHECK(
+            zoning IN(
+                'residential',
+                'commercial',
+                'industrial',
+                'agricultural'
+            )
+        ),
     date_of_evaluation DATE,
     prepaid_electricity BOOLEAN NOT NULL,
     account_owner BIGINT,
@@ -37,7 +45,15 @@ CREATE TABLE IF NOT EXISTS rates.valuation (
 
 CREATE TABLE IF NOT EXISTS rates.service_reading (
     service_reading_id BIGSERIAL PRIMARY KEY,
-    service_type VARCHAR(255) NOT NULL,
+    service_type VARCHAR(50) NOT NULL
+        CHECK (
+            service_type IN(
+                'water',
+                'electricity',
+                'sewage',
+                'waste'
+            )
+        ),
     date_of_reading DATE NOT NULL,
     reading FLOAT NOT NULL,
     property_id BIGINT,
@@ -64,11 +80,19 @@ CREATE TABLE IF NOT EXISTS billing.payment (
 
 CREATE TABLE IF NOT EXISTS billing.tariff (
     tariff_id BIGSERIAL PRIMARY KEY,
-    service_type VARCHAR(255) NOT NULL,
+    service_type VARCHAR(50) NOT NULL
+        CHECK (
+            service_type IN(
+                'water',
+                'electricity',
+                'sewage',
+                'waste'
+            )
+        ),
     description VARCHAR(255),
     rate FLOAT NOT NULL,
-    effective_from FLOAT,
-    effective_to FLOAT,
+    effective_from FLOAT NOT NULL,
+    effective_to FLOAT NOT NULL,
     current BOOLEAN NOT NULL DEFAULT TRUE
 );
 

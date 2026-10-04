@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from database import get_connection
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, EmailStr, model_validator
 from typing import Literal
 
 app = FastAPI(title="Billing Platform API", version="1.0")
@@ -25,6 +25,79 @@ class QueryUpdate(BaseModel):
 class ProfileUpdate(BaseModel):
     email: EmailStr | None = None
     cellphone_number: str | None = Field(default=None, pattern=r"^[0-9]{10}$")
+
+
+class UserCreate(BaseModel):
+    id_number: str = Field(pattern=r"^[0-9]{13}$")
+    email: EmailStr
+    cellphone_number: str = Field(pattern=r"^[0-9]{10}$")
+    first_name: str
+    last_name: str
+
+
+class UserUpdate(BaseModel):
+    email: EmailStr | None = None
+    cellphone_number: str | None = Field(default=None, pattern=r"^[0-9]{10}$")
+    first_name: str | None = None
+    last_name: str | None = None
+
+
+class ReadingCreate(BaseModel):
+    service_type: Literal["water", "electricity", "sewage", "waste"]
+    reading: float = Field(ge=0)
+
+
+class ReadingUpdate(BaseModel):
+    reading: float | None = Field(default=None, ge=0)
+    service_type: Literal["water", "electricity", "sewage", "waste"] | None = None
+
+
+class PropertyCreate(BaseModel):
+    street_address: str
+    suburb: str
+    city: str
+    postal_code: int
+    zoning: Literal["residential", "commercial", "industrial", "agricultural"]
+    prepaid_electricity: bool
+    account_owner: int
+
+
+class PropertyUpdate(BaseModel):
+    street_address: str | None = None
+    suburb: str | None = None
+    city: str | None = None
+    postal_code: int | None = None
+    zoning: Literal["residential", "commercial", "industrial", "agricultural"] | None = None
+    prepaid_electricity: bool | None = None
+    account_owner: int | None = None
+
+
+class ValuationCreate(BaseModel):
+    valuation: float = Field(gt=0)
+
+
+class TariffCreate(BaseModel):
+    service_type: Literal["water", "electricity", "sewage", "waste"]
+    description: str | None = None
+    rate: float = Field(gt=0)
+    effective_from: float = Field(ge=0)
+    effective_to: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def validate_range(self):
+        if self.effective_to <= self.effective_from:
+            raise ValueError("effective_to must be greater than effective_from")
+
+        return self
+
+
+class TariffUpdate(BaseModel):
+    service_type: Literal["water", "electricity", "sewage", "waste"] | None = None
+    description: str | None = None
+    rate: float | None = Field(default=None, gt=0)
+    effective_from: float | None = Field(default=None, ge=0)
+    effective_to: float | None = Field(default=None, gt=0)
+    current: bool | None = None
 
 
 ##HEALTH CHECKS
@@ -1454,4 +1527,832 @@ def get_tariff(tariff_id:int):
 
     finally:
         if conn:
-            conn.close()    
+            conn.close()
+
+
+##ADMIN
+
+@app.get("/api/admin/users")
+def get_admin_users():
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT
+                    account_id,
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number
+                FROM users.user
+                ORDER BY account_id;
+            """)
+
+            users = cur.fetchall()
+
+        return users
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve users"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/admin/users/{account_id}")
+def get_admin_user(account_id: int):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT
+                    account_id,
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number
+                FROM users.user
+                WHERE account_id = %s;
+            """, (account_id,))
+
+            user = cur.fetchone()
+
+            if not user:
+                raise HTTPException(
+                    status_code=404,
+                    detail="User not found"
+                )
+
+        return user
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve user"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.post("/api/admin/users", status_code=201)
+def create_user(create_user:UserCreate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            ##Confirm ID and Email has not been used already
+            cur.execute("""
+                SELECT account_id
+                FROM users.user
+                WHERE id_number = %s
+                OR email = %s;
+            """, (
+                create_user.id_number,
+                create_user.email
+            ))
+
+            user = cur.fetchone()
+
+            if user:
+                raise HTTPException(
+                    status_code=409,
+                    detail="ID number or email already exists"
+                )
+
+            cur.execute("""
+                INSERT INTO users.user(
+                    id_number,
+                    email,
+                    cellphone_number,
+                    first_name,
+                    last_name
+                )
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING
+                    account_id,
+                    id_number,
+                    email,
+                    cellphone_number,
+                    first_name,
+                    last_name
+            """, (
+                create_user.id_number,
+                create_user.email,
+                create_user.cellphone_number,
+                create_user.first_name,
+                create_user.last_name
+            ))
+
+            created_user = cur.fetchone()
+
+        conn.commit()
+
+        return created_user
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create user"
+        )
+
+
+@app.put("/api/admin/users/{account_id}")
+def update_profile(account_id:int, update_user:UserUpdate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            ##Confirm user exists
+            cur.execute("""
+                SELECT 
+                    account_id,
+                    email,
+                    cellphone_number,
+                    first_name,
+                    last_name
+                FROM users.user
+                WHERE account_id = %s;
+            """, (account_id,))
+
+            user = cur.fetchone()
+
+            if not user:
+                raise HTTPException(
+                    status_code=404,
+                    detail="User not found"
+                )
+
+            ##Confirm email is available
+
+            cur.execute("""
+                SELECT account_id
+                FROM users.user
+                WHERE email = %s
+                AND account_id <> %s
+            """, (
+                update_user.email,
+                account_id
+            ))
+
+            existing_email = cur.fetchone()
+
+            if existing_email:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Email already exists"
+                )
+
+            if update_user.cellphone_number is None:
+                cellphone_number = user["cellphone_number"]
+            else:
+                cellphone_number = update_user.cellphone_number
+
+            if update_user.email is None:
+                email = user["email"]
+            else:
+                email = update_user.email
+
+            if update_user.first_name is None:
+                first_name = user["first_name"]
+            else:
+                first_name = update_user.first_name
+
+            if update_user.last_name is None:
+                last_name = user["last_name"]
+            else:
+                last_name = update_user.last_name
+
+            cur.execute("""
+                UPDATE users.user
+                SET
+                    email = %s,
+                    cellphone_number = %s,
+                    first_name = %s,
+                    last_name = %s
+                WHERE account_id = %s
+                RETURNING
+                    account_id,
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number;
+                """, (
+                    email,
+                    cellphone_number,
+                    first_name,
+                    last_name,
+                    account_id
+                ))
+
+            updated_user = cur.fetchone()
+
+        conn.commit()
+
+        return updated_user
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update user"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.post("/api/admin/properties/{property_id}/readings", status_code=201)
+def create_reading(property_id: int, reading:ReadingCreate):
+    conn =None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT property_id
+                FROM rates.property
+                WHERE property_id = %s
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            cur.execute("""
+                INSERT INTO rates.service_reading(
+                    service_type,
+                    date_of_reading,
+                    reading,
+                    property_id
+                )
+                VALUES (
+                    %s,
+                    CURRENT_DATE,
+                    %s,
+                    %s
+                )
+                RETURNING *
+            """, (
+                reading.service_type.lower(),
+                reading.reading,
+                property_id
+            ))
+
+            created_reading = cur.fetchone()
+
+        conn.commit()
+
+        return created_reading
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create service reading"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.put("/api/admin/readings/{service_reading_id}")
+def update_reading(service_reading_id:int, update_reading:ReadingUpdate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT 
+                    service_reading_id,
+                    service_type,
+                    reading
+                FROM rates.service_reading
+                WHERE service_reading_id = %s;
+            """, (service_reading_id,))
+
+            service_reading = cur.fetchone()
+
+            if not service_reading:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Service reading not found"
+                )
+
+            if update_reading.reading is None:
+                reading = service_reading["reading"]
+            else:
+                reading = update_reading.reading
+
+            if update_reading.service_type is None:
+                service_type = service_reading["service_type"].lower()
+            else:
+                service_type = update_reading.service_type.lower()
+
+
+            cur.execute("""
+                UPDATE rates.service_reading
+                SET 
+                    service_type = %s,
+                    reading = %s
+                WHERE service_reading_id = %s
+                RETURNING *;                
+            """, (
+                service_type,
+                reading,
+                service_reading_id                
+            ))
+
+            updated_reading = cur.fetchone()
+
+        conn.commit()
+
+        return updated_reading
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update service reading"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.post("/api/admin/properties", status_code=201)
+def create_property(create_property: PropertyCreate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT account_id
+                FROM users.user
+                WHERE account_id = %s;
+            """, (create_property.account_owner,))
+
+            user = cur.fetchone()
+
+            if not user:
+                raise HTTPException(
+                    status_code=404,
+                    detail="User not found"
+                )
+
+            cur.execute("""
+                INSERT INTO rates.property(
+                    street_address,
+                    suburb,
+                    city,
+                    postal_code,
+                    zoning,
+                    prepaid_electricity,
+                    account_owner
+                )
+                VALUES(%s, %s, %s, %s, %s, %s, %s)
+                RETURNING *;
+                """, (
+                    create_property.street_address,
+                    create_property.suburb,
+                    create_property.city,
+                    create_property.postal_code,
+                    create_property.zoning.lower(),
+                    create_property.prepaid_electricity,
+                    create_property.account_owner
+                ))
+
+            created_property = cur.fetchone()
+
+        conn.commit()
+
+        return created_property
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create property"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.put("/api/admin/properties/{property_id}")
+def update_property(property_id:int, update_property: PropertyUpdate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT *
+                FROM rates.property
+                WHERE property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            if update_property.street_address is None:
+                street_address = property["street_address"]
+            else:
+                street_address = update_property.street_address
+
+            if update_property.suburb is None:
+                suburb = property["suburb"]
+            else:
+                suburb = update_property.suburb
+
+            if update_property.city is None:
+                city = property["city"]
+            else:
+                city = update_property.city
+
+            if update_property.postal_code is None:
+                postal_code = property["postal_code"]
+            else:
+                postal_code = update_property.postal_code
+
+            if update_property.zoning is None:
+                zoning = property["zoning"].lower()
+            else:
+                zoning = update_property.zoning.lower()
+
+            if update_property.prepaid_electricity is None:
+                prepaid_electricity = property["prepaid_electricity"]
+            else:
+                prepaid_electricity = update_property.prepaid_electricity
+
+            if update_property.account_owner is None:
+                account_owner = property["account_owner"]
+            else:
+                cur.execute("""
+                    SELECT account_id
+                    FROM users.user
+                    WHERE account_id = %s
+                """, (update_property.account_owner,))
+
+                user = cur.fetchone()
+
+                if not user:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="User does not exist"
+                    )
+                
+                account_owner = update_property.account_owner
+
+            cur.execute("""
+                UPDATE rates.property
+                SET
+                    street_address = %s,
+                    suburb = %s,
+                    city = %s,
+                    postal_code = %s,
+                    zoning = %s,
+                    prepaid_electricity = %s,
+                    account_owner = %s
+                WHERE property_id = %s
+                RETURNING *;
+            """, (
+                street_address,
+                suburb,
+                city,
+                postal_code,
+                zoning,
+                prepaid_electricity,
+                account_owner,
+                property_id
+            ))
+
+            updated_property = cur.fetchone()
+
+        conn.commit()
+
+        return updated_property
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback() 
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update property"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.post("/api/admin/properties/{property_id}/valuations", status_code=201)
+def create_valuation(property_id: int, valuation:ValuationCreate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT property_id
+                FROM rates.property
+                WHERE property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            cur.execute("""
+                INSERT INTO rates.valuation(
+                    valuation,
+                    date_of_valuation,
+                    property_id
+                )
+                VALUES(
+                    %s,
+                    CURRENT_DATE,
+                    %s
+                )
+                RETURNING *
+                """, (
+                    valuation.valuation,
+                    property_id
+                ))
+
+            created_valuation = cur.fetchone()
+
+            cur.execute("""
+                UPDATE rates.property
+                SET
+                    date_of_evaluation = CURRENT_DATE
+                WHERE property_id = %s;
+            """, (property_id,))
+
+        conn.commit()
+
+        return created_valuation
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create valuation"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.post("/api/admin/tariffs", status_code=201)
+def create_tariff(tariff: TariffCreate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO billing.tariff(
+                    service_type,
+                    description,
+                    rate,
+                    effective_from,
+                    effective_to
+                )
+                VALUES(%s, %s, %s, %s, %s)
+                RETURNING *;
+            """,(
+                tariff.service_type,
+                tariff.description,
+                tariff.rate,
+                tariff.effective_from,
+                tariff.effective_to
+            ))
+
+            created_tariff = cur.fetchone()
+
+        conn.commit()
+
+        return created_tariff
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create tariff"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.put("/api/admin/tariffs/{tariff_id}")
+def update_tariff(tariff_id: int, update_tariff:TariffUpdate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT *
+                FROM billing.tariff
+                WHERE tariff_id = %s
+            """, (tariff_id,))
+
+            tariff = cur.fetchone()
+
+            if not tariff:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Tariff not found"
+                )
+
+            if update_tariff.service_type is None:
+                service_type = tariff["service_type"]
+            else:
+                service_type = update_tariff.service_type
+
+            if update_tariff.description is None:
+                description = tariff["description"]
+            else:
+                description = update_tariff.description
+
+            if update_tariff.rate is None:
+                rate = tariff["rate"]
+            else:
+                rate = update_tariff.rate
+
+            if update_tariff.effective_from is None:
+                effective_from = tariff["effective_from"]
+            else:
+                effective_from = update_tariff.effective_from
+
+            if update_tariff.effective_to is None:
+                effective_to = tariff["effective_to"]
+            else:
+                effective_to = update_tariff.effective_to
+
+            if update_tariff.current is None:
+                current = tariff["current"]
+            else:
+                current = update_tariff.current
+
+            if effective_to <= effective_from:
+                raise HTTPException(
+                    status_code=400,
+                    detail="effective_to must be greater than effective_from"
+                )
+
+            cur.execute("""
+                UPDATE billing.tariff
+                SET
+                    service_type = %s,
+                    description = %s,
+                    rate = %s,
+                    effective_to = %s,
+                    effective_from = %s,
+                    current = %s
+                WHERE tariff_id = %s
+                RETURNING *
+            """, (
+                service_type,
+                description,
+                rate,
+                effective_to,
+                effective_from,
+                current,
+                tariff_id
+            ))
+
+            updated_tariff = cur.fetchone()
+
+        conn.commit()
+
+        return updated_tariff
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update tariff"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
