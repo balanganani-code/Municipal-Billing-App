@@ -81,11 +81,11 @@ class TariffCreate(BaseModel):
     description: str | None = None
     rate: float = Field(gt=0)
     effective_from: float = Field(ge=0)
-    effective_to: float = Field(gt=0)
+    effective_to: float | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def validate_range(self):
-        if self.effective_to <= self.effective_from:
+        if self.effective_to is not None and self.effective_to <= self.effective_from:
             raise ValueError("effective_to must be greater than effective_from")
 
         return self
@@ -454,12 +454,22 @@ def get_user_summary(account_id: int):
                     billing.invoice.generated_date,
                     billing.invoice.due_date,
                     billing.invoice.amount,
-                    billing.invoice.status
+                    billing.invoice.status,
+                    billing.invoice.amount - COALESCE(SUM(billing.payment.amount), 0) AS outstanding_amount
                 FROM rates.property
                 JOIN billing.invoice
                     ON rates.property.property_id = billing.invoice.property_id
+                LEFT JOIN billing.payment
+                    ON billing.invoice.invoice_id = billing.payment.invoice_id
                 WHERE rates.property.account_owner = %s
                 AND billing.invoice.status = 'Unpaid'
+                GROUP BY
+                    rates.property.property_id,
+                    billing.invoice.invoice_id,
+                    billing.invoice.generated_date,
+                    billing.invoice.due_date,
+                    billing.invoice.amount,
+                    billing.invoice.status
                 ORDER BY
                     rates.property.property_id,
                     billing.invoice.generated_date DESC;
@@ -517,7 +527,7 @@ def get_user_summary(account_id: int):
         current_balance = 0
 
         for invoice in outstanding_invoices:
-            current_balance += invoice["amount"]
+            current_balance += invoice["outstanding_amount"]
 
         result = {
             "account_id": account_id,
@@ -534,7 +544,7 @@ def get_user_summary(account_id: int):
     except HTTPException:
         raise
 
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=500,
             detail="Failed to retrieve user summary"
@@ -1386,79 +1396,6 @@ def create_query(query: QueryCreate):
     finally:
         if conn:
             conn.close()
-
-
-@app.put("/api/queries/{query_id}/status")
-def update_query(query_id:int, updatequery: QueryUpdate):
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            #Confirm if query exists
-
-            cur.execute("""
-                SELECT query_id
-                FROM billing.query
-                WHERE query_id = %s;
-            """, (query_id,))
-
-            query = cur.fetchone()
-
-            if not query:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Query not found"
-                )
-
-            if updatequery.status == "Resolved":
-                cur.execute("""
-                    UPDATE billing.query
-                    SET
-                        status = %s,
-                        resolved_date = CURRENT_DATE
-                    WHERE query_id = %s
-                    RETURNING *;
-                """, (
-                    updatequery.status,
-                    query_id                    
-                ))
-            else:
-                cur.execute("""
-                    UPDATE billing.query
-                    SET
-                        status = %s,
-                        resolved_date = NULL
-                    WHERE query_id = %s
-                    RETURNING *
-                """, (
-                    updatequery.status,
-                    query_id                    
-                ))
-
-            updated_query = cur.fetchone()
-
-        conn.commit()
-        
-        return updated_query
-
-    except HTTPException:
-        if conn:
-            conn.rollback()
-        raise
-
-    except Exception:
-        if conn:
-            conn.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to update query"
-        )
-
-    finally:
-        if conn:
-            conn.close()
         
 
 ##TARIFF
@@ -2304,7 +2241,7 @@ def update_tariff(tariff_id: int, update_tariff:TariffUpdate):
             else:
                 current = update_tariff.current
 
-            if effective_to <= effective_from:
+            if effective_to is not None and effective_to <= effective_from:
                 raise HTTPException(
                     status_code=400,
                     detail="effective_to must be greater than effective_from"
@@ -2356,3 +2293,321 @@ def update_tariff(tariff_id: int, update_tariff:TariffUpdate):
         if conn:
             conn.close()
 
+
+@app.post("/api/admin/properties/{property_id}/invoices", status_code=201)
+def create_invoice(property_id:int):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            ##Confirm property exists
+
+            cur.execute("""
+                SELECT 
+                    property_id,
+                    prepaid_electricity
+                FROM rates.property
+                WHERE property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            ##Check if invoice is already generated
+
+            cur.execute("""
+                SELECT invoice_id
+                FROM billing.invoice
+                WHERE property_id = %s
+                AND generated_date >= date_trunc('month', CURRENT_DATE)
+                AND generated_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
+            """,(property_id,))
+
+            invoice = cur.fetchone()
+
+            if invoice:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Invoice already generated"
+                )
+
+            ##Fetch service readings
+
+            cur.execute("""
+            SELECT
+                service_type,
+                reading,
+                date_of_reading
+            FROM rates.service_reading
+            WHERE property_id = %s
+            AND date_of_reading >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'
+            AND date_of_reading < date_trunc('month', CURRENT_DATE)
+            ORDER BY service_type;
+            """, (property_id,))
+
+            service_readings = cur.fetchall()
+
+            ##Confirm all service readings required are captured
+
+            reading_counts = {}
+
+            for service_reading in service_readings:
+                service_type = service_reading["service_type"].lower()
+
+                if service_type not in reading_counts:
+                    reading_counts[service_type] = 0
+
+                reading_counts[service_type] += 1
+
+            required_services = {
+                "water",
+                "sewage",
+                "waste"
+            }
+
+            if not property["prepaid_electricity"]:
+                required_services.add("electricity")
+
+            missing_services = {
+                service for service in required_services
+                if reading_counts.get(service, 0) == 0
+            }
+
+            if missing_services:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Missing service readings for billing cycle: {','.join(sorted(missing_services))}"
+                )
+
+            duplicate_services = {
+                service for service in required_services
+                if reading_counts.get(service, 0) > 1
+            }
+
+            if duplicate_services:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Multiple service readings captured for billing cycle: {', '.join(sorted(duplicate_services))}"
+                )
+
+            ##Fetch tariffs
+
+            cur.execute("""
+                SELECT
+                    tariff_id,
+                    service_type,
+                    rate,
+                    effective_from,
+                    effective_to
+                FROM billing.tariff
+                WHERE current = TRUE
+                ORDER BY service_type, effective_from
+            """)
+
+            tariffs = cur.fetchall()
+
+            #Generate invoice
+
+            cur.execute("""
+                INSERT INTO billing.invoice (
+                    generated_date,
+                    due_date,
+                    amount,
+                    status,
+                    property_id
+                )
+                VALUES (
+                    CURRENT_DATE,
+                    CURRENT_DATE + INTERVAL '1 month',
+                    0,
+                    'Unpaid',
+                    %s
+                )
+                RETURNING *
+            """, (property_id,))
+
+            created_invoice = cur.fetchone()
+
+            invoice_total = 0
+
+            for service_reading in service_readings:
+                service_type = service_reading["service_type"].lower()
+
+                if service_type == "electricity" and property["prepaid_electricity"]:
+                    continue
+
+                usage = service_reading["reading"]
+
+                service_tariffs = [
+                    tariff for tariff in tariffs
+                    if tariff["service_type"].lower() == service_type
+                ]
+
+                if not service_tariffs:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"No current tariff found for {service_type}"
+                    )
+
+                for tariff in service_tariffs:
+                    effective_from = tariff["effective_from"]
+                    effective_to = tariff["effective_to"]
+
+                    if usage <= effective_from:
+                        continue
+
+                    if effective_to is None:
+                        units_consumed = usage - effective_from
+                    else:
+                        units_consumed = min(usage, effective_to) - effective_from
+
+                    if units_consumed <= 0:
+                        continue
+
+                    amount = units_consumed * tariff["rate"]
+
+                    cur.execute("""
+                        INSERT INTO billing.invoice_item (
+                            date_captured,
+                            service_type,
+                            units_consumed,
+                            rate,
+                            amount,
+                            invoice_id,
+                            tariff_id
+                        )
+                        VALUES (
+                            CURRENT_DATE,
+                            %s,
+                            %s,
+                            %s,
+                            %s,
+                            %s,
+                            %s
+                        )
+                        RETURNING *
+                    """, (
+                        service_type,
+                        units_consumed,
+                        tariff["rate"],
+                        amount,
+                        created_invoice["invoice_id"],
+                        tariff["tariff_id"]
+                    ))
+
+                    invoice_total += amount
+
+            cur.execute("""
+                UPDATE billing.invoice
+                SET amount = %s
+                WHERE invoice_id = %s
+                RETURNING *
+            """, (
+                invoice_total,
+                created_invoice["invoice_id"]
+            ))
+
+            completed_invoice = cur.fetchone()
+
+        conn.commit()
+
+        return completed_invoice
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to generate invoice"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+        
+
+@app.put("/api/admin/queries/{query_id}/status")
+def update_query(query_id:int, updatequery: QueryUpdate):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            #Confirm if query exists
+
+            cur.execute("""
+                SELECT query_id
+                FROM billing.query
+                WHERE query_id = %s;
+            """, (query_id,))
+
+            query = cur.fetchone()
+
+            if not query:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Query not found"
+                )
+
+            if updatequery.status == "Resolved":
+                cur.execute("""
+                    UPDATE billing.query
+                    SET
+                        status = %s,
+                        resolved_date = CURRENT_DATE
+                    WHERE query_id = %s
+                    RETURNING *;
+                """, (
+                    updatequery.status,
+                    query_id                    
+                ))
+            else:
+                cur.execute("""
+                    UPDATE billing.query
+                    SET
+                        status = %s,
+                        resolved_date = NULL
+                    WHERE query_id = %s
+                    RETURNING *
+                """, (
+                    updatequery.status,
+                    query_id                    
+                ))
+
+            updated_query = cur.fetchone()
+
+        conn.commit()
+        
+        return updated_query
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update query"
+        )
+
+    finally:
+        if conn:
+            conn.close()
