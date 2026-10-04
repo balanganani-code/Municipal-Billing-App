@@ -92,19 +92,20 @@ CREATE TABLE IF NOT EXISTS billing.tariff (
     description VARCHAR(255),
     rate FLOAT NOT NULL,
     effective_from FLOAT NOT NULL,
-    effective_to FLOAT NOT NULL,
+    effective_to FLOAT,
     current BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS billing.invoice_item (
     invoice_item_id BIGSERIAL PRIMARY KEY,
-    date_captured DATE,
+    date_captured DATE NOT NULL,
     service_type VARCHAR(255) NOT NULL,
-    service_reading BIGINT,
-    CONSTRAINT fk_service_reading FOREIGN KEY (service_reading) REFERENCES rates.service_reading(service_reading_id),
-    invoice_id BIGINT,
+    units_consumed FLOAT,
+    rate FLOAT NOT NULL,
+    amount FLOAT NOT NULL,
+    invoice_id BIGINT NOT NULL,
     CONSTRAINT fk_invoice_id FOREIGN KEY (invoice_id) REFERENCES billing.invoice(invoice_id),
-    tariff_id BIGINT,
+    tariff_id BIGINT NOT NULL,
     CONSTRAINT fk_tariff_id FOREIGN KEY (tariff_id) REFERENCES billing.tariff(tariff_id)
 );
 
