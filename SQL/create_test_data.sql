@@ -135,6 +135,20 @@ VALUES
     ('waste',  '2026-08-31',  1, 4);
 
 
+INSERT INTO rates.service_reading
+    (
+        service_type,
+        date_of_reading,
+        reading,
+        property_id
+    )
+VALUES
+    ('water',       '2026-09-30', 27,  1),
+    ('electricity', '2026-09-30', 150, 1),
+    ('sewage',      '2026-09-30', 1,   1),
+    ('waste',       '2026-09-30', 1,   1);
+
+
 -- INVOICES
 
 
