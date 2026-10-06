@@ -1,14 +1,42 @@
-from fastapi import FastAPI, HTTPException
+from auth import get_authenticated_user, require_admin, get_current_account
 from database import get_connection
+
+from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field, EmailStr, model_validator
 from typing import Literal
 
+
 app = FastAPI(title="Billing Platform API", version="1.0")
+
+##Test Auth
+
+@app.get("/api/auth/test")
+def test_authenticated_user(
+    claims: dict = Depends(get_authenticated_user)
+):
+    return {
+        "authenticated": True,
+        "object_id": claims.get("oid"),
+        "tenant_id": claims.get("tid"),
+        "scopes": claims.get("scp"),
+        "roles": claims.get("roles", [])
+    }
+
+
+@app.get("/api/auth/admin-test")
+def test_admin(
+    claims: dict = Depends(require_admin)
+):
+    return {
+        "authenticated": True,
+        "admin": True,
+        "object_id": claims.get("oid"),
+        "roles": claims.get("roles", [])
+    }
 
 ##PUT API JSON HANDLING
 
 class QueryCreate(BaseModel):
-    account_id: int
     invoice_id: int | None = None
     category: str
     description: str
@@ -138,8 +166,10 @@ def database_health():
 ##USERS
 
 
-@app.get("/api/users")
-def get_users():
+@app.get("/api/me")
+def get_user(account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+
     conn = None
 
     try:
@@ -147,36 +177,12 @@ def get_users():
 
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT * 
-                FROM users.user
-                ORDER BY account_id DESC;
-            """)
-
-            users = cur.fetchall()
-
-        return users
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve users"
-        )
-
-    finally:
-        if conn:
-            conn.close()
-
-
-@app.get("/api/users/{account_id}")
-def get_user(account_id:int):
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT * 
+                SELECT
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number 
                 FROM users.user
                 WHERE
                 account_id = %s;
@@ -206,8 +212,10 @@ def get_user(account_id:int):
             conn.close()
 
 
-@app.get("/api/users/{account_id}/properties")
-def get_user_properties(account_id:int):
+@app.get("/api/me/properties")
+def get_user_properties(account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+    
     conn = None
 
     try:
@@ -215,7 +223,12 @@ def get_user_properties(account_id:int):
 
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT * 
+                SELECT
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number
                 FROM users.user
                 WHERE account_id = %s;
             """, (account_id,))
@@ -255,8 +268,10 @@ def get_user_properties(account_id:int):
             conn.close()
 
 
-@app.get("/api/users/{account_id}/invoices")
-def get_user_invoices(account_id:int):
+@app.get("/api/me/invoices")
+def get_user_invoices(account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+    
     conn = None
 
     try:
@@ -264,7 +279,12 @@ def get_user_invoices(account_id:int):
 
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT * 
+                SELECT
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number 
                 FROM users.user
                 WHERE account_id = %s;
             """, (account_id,))
@@ -306,8 +326,11 @@ def get_user_invoices(account_id:int):
             conn.close()
 
 
-@app.get("/api/users/{account_id}/payments")
-def get_user_payments(account_id:int):
+@app.get("/api/me/invoices/{invoice_id}")
+def get_my_invoice(
+    invoice_id: int, account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+
     conn = None
 
     try:
@@ -315,7 +338,68 @@ def get_user_payments(account_id:int):
 
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT * 
+                SELECT billing.invoice.*
+                FROM billing.invoice
+                JOIN rates.property
+                    ON billing.invoice.property_id = rates.property.property_id
+                WHERE billing.invoice.invoice_id = %s
+                AND rates.property.account_owner = %s;
+            """, (
+                invoice_id,
+                account_id
+            ))
+
+            invoice = cur.fetchone()
+
+            if not invoice:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Invoice not found"
+                )
+
+            cur.execute("""
+                SELECT *
+                FROM billing.invoice_item
+                WHERE invoice_id = %s;
+            """, (invoice_id,))
+
+            items = cur.fetchall()
+
+        invoice["items"] = items
+
+        return invoice
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve invoice"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/me/payments")
+def get_user_payments(account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+    
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT 
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number
                 FROM users.user
                 WHERE account_id = %s;
             """, (account_id,))
@@ -359,8 +443,10 @@ def get_user_payments(account_id:int):
             conn.close()
 
 
-@app.get("/api/users/{account_id}/queries")
-def get_user_queries(account_id:int):
+@app.get("/api/me/queries")
+def get_user_queries(account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+    
     conn = None
 
     try:
@@ -368,7 +454,12 @@ def get_user_queries(account_id:int):
 
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT * 
+                SELECT 
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number
                 FROM users.user
                 WHERE account_id = %s;
             """, (account_id,))
@@ -408,8 +499,96 @@ def get_user_queries(account_id:int):
             conn.close()
 
 
-@app.get("/api/users/{account_id}/summary")
-def get_user_summary(account_id: int):
+@app.post("/api/me/queries", status_code=201)
+def create_query(query: QueryCreate, account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+    
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT account_id
+                FROM users.user
+                WHERE account_id = %s;
+            """, (account_id,))
+
+            user = cur.fetchone()
+
+            if not user:
+                raise HTTPException(
+                    status_code=404,
+                    detail="User not found"
+                )
+            
+            #Confirm if invoice exists
+            if query.invoice_id is not None:
+                cur.execute("""
+                    SELECT billing.invoice.invoice_id
+                    FROM billing.invoice
+                    JOIN rates.property
+                        ON billing.invoice.property_id = rates.property.property_id
+                    WHERE billing.invoice.invoice_id = %s
+                    AND rates.property.account_owner = %s;
+                """, (
+                    query.invoice_id,
+                    account_id
+                ))
+                invoice = cur.fetchone()
+
+                if not invoice:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Invoice not found"
+                    )
+
+            cur.execute("""
+                INSERT INTO billing.query(
+                    account_id,
+                    invoice_id,
+                    category,
+                    description
+                )
+                VALUES (%s, %s, %s, %s)
+                RETURNING *;
+            """, (
+                account_id,
+                query.invoice_id,
+                query.category,
+                query.description
+            ))
+
+            created_query = cur.fetchone()
+
+        conn.commit()
+
+        return created_query 
+
+    except HTTPException:
+        if conn:
+            conn.rollback()
+        raise
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create query"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/me/summary")
+def get_user_summary(account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+    
     conn = None
 
     try:
@@ -418,7 +597,12 @@ def get_user_summary(account_id: int):
         with conn.cursor() as cur:
             # Get user
             cur.execute("""
-                SELECT *
+                SELECT 
+                    id_number,
+                    email,
+                    first_name,
+                    last_name,
+                    cellphone_number
                 FROM users.user
                 WHERE account_id = %s;
             """, (account_id,))
@@ -555,8 +739,10 @@ def get_user_summary(account_id: int):
             conn.close()
 
 
-@app.get("/api/users/{account_id}/profile")
-def get_user_profile(account_id: int):
+@app.get("/api/me/profile")
+def get_user_profile(account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+    
     conn = None
 
     try:
@@ -599,8 +785,10 @@ def get_user_profile(account_id: int):
             conn.close()
 
 
-@app.put("/api/users/{account_id}/profile")
-def update_profile(account_id:int, profile:ProfileUpdate):
+@app.put("/api/me/profile")
+def update_profile(profile:ProfileUpdate, account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+    
     conn = None
 
     try:
@@ -678,408 +866,12 @@ def update_profile(account_id:int, profile:ProfileUpdate):
     finally:
         if conn:
             conn.close()
- 
 
-##PROPERTIES
 
-@app.get("/api/properties")
-def get_properties():
-    conn = None
-
-    try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute("""
-            SELECT *
-            FROM rates.property 
-            ORDER BY property_id;
-            """)
-
-            properties = cur.fetchall()
-
-        return properties
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve properties"
-        )
-
-    finally:
-        if conn:
-            conn.close()
-
-
-@app.get("/api/properties/{property_id}")
-def get_property(property_id:int):
-    conn = None
-
-    try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute("""
-            SELECT *
-            FROM rates.property 
-            WHERE
-            property_id = %s;
-            """, (property_id,))
-
-            property = cur.fetchone()
-
-        if not property:
-            raise HTTPException(
-                status_code=404,
-                detail="Propety not found"
-            )
-
-        return property
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve properties"
-        )
-
-    finally:
-        if conn:
-            conn.close()
-
-
-@app.get("/api/properties/{property_id}/valuations")
-def get_valuations(property_id:int):
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT *
-                FROM rates.property
-                WHERE property_id = %s;
-            """, (property_id,))
-
-            property = cur.fetchone()
-
-            if not property:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Property not found"
-                )
-
-            cur.execute("""
-                SELECT *
-                FROM rates.valuation
-                WHERE property_id = %s
-                ORDER BY date_of_valuation DESC;
-            """, (property_id,))
-
-            valuations = cur.fetchall()
-
-        property["valuations"] = valuations
-
-        return property
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve property valuation"
-        )
-
-    finally:
-        if conn:
-            conn.close()
-        
-
-@app.get("/api/properties/{property_id}/readings")
-def get_readings(property_id:int):
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT *
-                FROM rates.property
-                WHERE property_id = %s;
-            """, (property_id,))
-
-            property = cur.fetchone()
-
-            if not property:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Property not found"
-                )
-
-            cur.execute("""
-                SELECT *
-                FROM rates.service_reading
-                WHERE property_id = %s
-                ORDER BY date_of_reading DESC;
-            """, (property_id,))
-
-            readings = cur.fetchall()
-
-        property["readings"] = readings
-
-        return property
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve property readings"
-        )
-
-    finally:
-        if conn:
-            conn.close()        
-
-
-@app.get("/api/properties/{property_id}/readings/{service_type}")
-def get_service_reading(property_id:int, service_type:str):
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            ##Confirm property exists
-            cur.execute("""
-                SELECT property_id
-                FROM rates.property
-                WHERE property_id = %s;
-            """, (property_id,))
-
-            property = cur.fetchone()
-
-            if not property:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Property not found"
-                )
-
-            cur.execute("""
-                SELECT *
-                FROM rates.service_reading
-                WHERE property_id = %s
-                AND LOWER(service_type) = LOWER(%s)
-                ORDER BY date_of_reading DESC;
-            """, (
-                property_id, 
-                service_type
-            ))
-
-            service_readings = cur.fetchall()
-
-            property[f"{service_type.lower()}"] = service_readings
-
-        return property
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve service readings"
-        )
-
-    finally:
-        if conn:
-            conn.close()
-
-
-@app.get("/api/properties/{property_id}/invoices")
-def get_property_invoices(property_id:int):
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            #Check if property exists
-            cur.execute("""
-                SELECT *
-                FROM rates.property
-                WHERE property_id = %s;
-            """, (property_id,))
-
-            property = cur.fetchone()
-
-            if not property:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Property not found"
-                )
-
-            cur.execute("""
-                SELECT *
-                FROM billing.invoice
-                WHERE property_id = %s
-                ORDER BY generated_date DESC
-            """, (property_id,))
-
-            invoices = cur.fetchall()
-
-        property["invoices"] = invoices
-
-        return property
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve invoices"
-        )
-
-    finally:
-        if conn:
-            conn.close()
-
-            
-##INVOICES
-
-
-@app.get("/api/invoices")
-def get_invoices():
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT * 
-                FROM billing.invoice
-                ORDER BY generated_date DESC;
-            """)
-
-            invoices = cur.fetchall()
-
-        return invoices
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve invoices"
-        )
-
-    finally:
-        if conn:
-            conn.close()
-
-
-@app.get("/api/invoices/{invoice_id}")
-def get_invoice(invoice_id:int):
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT * 
-                FROM billing.invoice
-                WHERE invoice_id = %s;
-            """, (invoice_id,))
-
-            invoice = cur.fetchone()
-
-            if not invoice:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Invoice not found"
-                )
-
-            cur.execute("""
-                SELECT *
-                FROM billing.invoice_item
-                WHERE invoice_id = %s;
-            """, (invoice_id,))
-
-            items = cur.fetchall()
-
-        invoice["items"] = items
-
-        return invoice
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve invoice"
-        )
-
-    finally:
-        if conn:
-            conn.close()
-
-
-@app.get("/api/invoices/{invoice_id}/payments")
-def get_invoice_payments(invoice_id:int):
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT * 
-                FROM billing.invoice
-                WHERE invoice_id = %s;
-            """, (invoice_id,))
-
-            invoice = cur.fetchone()
-
-            if not invoice:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Invoice not found"
-                )
-
-            cur.execute("""
-                SELECT *
-                FROM billing.payment
-                WHERE invoice_id = %s;
-            """, (invoice_id,))
-
-            payments = cur.fetchall()
-
-        invoice["payments"] = payments
-
-        return invoice
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to retrieve invoice payments"
-        )
-
-    finally:
-        if conn:
-            conn.close()
-
-
-@app.post("/api/invoices/{invoice_id}/payments", status_code=201)
-def create_payment(invoice_id: int, payment: PaymentCreate):
+@app.post("/api/me/invoices/{invoice_id}/payments", status_code=201)
+def create_payment(invoice_id: int, payment: PaymentCreate, account: dict = Depends(get_current_account)):
+    account_id = account["account_id"]
+    
     conn = None
 
     try:
@@ -1088,11 +880,16 @@ def create_payment(invoice_id: int, payment: PaymentCreate):
         with conn.cursor() as cur:
             # Check if invoice exists
             cur.execute("""
-                SELECT *
+                SELECT billing.invoice.*
                 FROM billing.invoice
-                WHERE invoice_id = %s;
-            """, (invoice_id,))
-
+                JOIN rates.property
+                    ON billing.invoice.property_id = rates.property.property_id
+                WHERE billing.invoice.invoice_id = %s
+                AND rates.property.account_owner = %s;
+            """, (
+                invoice_id,
+                account_id
+            ))
             invoice = cur.fetchone()
 
             if not invoice:
@@ -1179,12 +976,410 @@ def create_payment(invoice_id: int, payment: PaymentCreate):
     finally:
         if conn:
             conn.close()
+ 
+
+##PROPERTIES
+
+@app.get("/api/properties")
+def get_properties(claims: dict = Depends(require_admin)):
+    conn = None
+
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute("""
+            SELECT *
+            FROM rates.property 
+            ORDER BY property_id;
+            """)
+
+            properties = cur.fetchall()
+
+        return properties
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve properties"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/properties/{property_id}")
+def get_property(property_id:int, claims: dict = Depends(require_admin)):
+    conn = None
+
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute("""
+            SELECT *
+            FROM rates.property 
+            WHERE
+            property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+        if not property:
+            raise HTTPException(
+                status_code=404,
+                detail="Propety not found"
+            )
+
+        return property
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve properties"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/properties/{property_id}/valuations")
+def get_valuations(property_id:int, claims: dict = Depends(require_admin)):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT *
+                FROM rates.property
+                WHERE property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            cur.execute("""
+                SELECT *
+                FROM rates.valuation
+                WHERE property_id = %s
+                ORDER BY date_of_valuation DESC;
+            """, (property_id,))
+
+            valuations = cur.fetchall()
+
+        property["valuations"] = valuations
+
+        return property
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve property valuation"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+        
+
+@app.get("/api/properties/{property_id}/readings")
+def get_readings(property_id:int, claims: dict = Depends(require_admin)):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT *
+                FROM rates.property
+                WHERE property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            cur.execute("""
+                SELECT *
+                FROM rates.service_reading
+                WHERE property_id = %s
+                ORDER BY date_of_reading DESC;
+            """, (property_id,))
+
+            readings = cur.fetchall()
+
+        property["readings"] = readings
+
+        return property
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve property readings"
+        )
+
+    finally:
+        if conn:
+            conn.close()        
+
+
+@app.get("/api/properties/{property_id}/readings/{service_type}")
+def get_service_reading(property_id:int, service_type:str, claims: dict = Depends(require_admin)):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            ##Confirm property exists
+            cur.execute("""
+                SELECT property_id
+                FROM rates.property
+                WHERE property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            cur.execute("""
+                SELECT *
+                FROM rates.service_reading
+                WHERE property_id = %s
+                AND LOWER(service_type) = LOWER(%s)
+                ORDER BY date_of_reading DESC;
+            """, (
+                property_id, 
+                service_type
+            ))
+
+            service_readings = cur.fetchall()
+
+            property[f"{service_type.lower()}"] = service_readings
+
+        return property
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve service readings"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/properties/{property_id}/invoices")
+def get_property_invoices(property_id:int, claims: dict = Depends(require_admin)):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            #Check if property exists
+            cur.execute("""
+                SELECT *
+                FROM rates.property
+                WHERE property_id = %s;
+            """, (property_id,))
+
+            property = cur.fetchone()
+
+            if not property:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Property not found"
+                )
+
+            cur.execute("""
+                SELECT *
+                FROM billing.invoice
+                WHERE property_id = %s
+                ORDER BY generated_date DESC
+            """, (property_id,))
+
+            invoices = cur.fetchall()
+
+        property["invoices"] = invoices
+
+        return property
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve invoices"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+            
+##INVOICES
+
+
+@app.get("/api/invoices")
+def get_invoices(claims: dict = Depends(require_admin)):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT * 
+                FROM billing.invoice
+                ORDER BY generated_date DESC;
+            """)
+
+            invoices = cur.fetchall()
+
+        return invoices
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve invoices"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/invoices/{invoice_id}")
+def get_invoice(invoice_id:int, claims: dict = Depends(require_admin)):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT * 
+                FROM billing.invoice
+                WHERE invoice_id = %s;
+            """, (invoice_id,))
+
+            invoice = cur.fetchone()
+
+            if not invoice:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Invoice not found"
+                )
+
+            cur.execute("""
+                SELECT *
+                FROM billing.invoice_item
+                WHERE invoice_id = %s;
+            """, (invoice_id,))
+
+            items = cur.fetchall()
+
+        invoice["items"] = items
+
+        return invoice
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve invoice"
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.get("/api/invoices/{invoice_id}/payments")
+def get_invoice_payments(invoice_id:int, claims: dict = Depends(require_admin)):
+    conn = None
+
+    try:
+        conn = get_connection()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT * 
+                FROM billing.invoice
+                WHERE invoice_id = %s;
+            """, (invoice_id,))
+
+            invoice = cur.fetchone()
+
+            if not invoice:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Invoice not found"
+                )
+
+            cur.execute("""
+                SELECT *
+                FROM billing.payment
+                WHERE invoice_id = %s;
+            """, (invoice_id,))
+
+            payments = cur.fetchall()
+
+        invoice["payments"] = payments
+
+        return invoice
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve invoice payments"
+        )
+
+    finally:
+        if conn:
+            conn.close()
 
 
 ##PAYMENTS
 
 @app.get("/api/payments")
-def get_payments():
+def get_payments(claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1213,7 +1408,7 @@ def get_payments():
 
 
 @app.get("/api/payments/{payment_id}")
-def get_payment(payment_id:int):
+def get_payment(payment_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1253,7 +1448,7 @@ def get_payment(payment_id:int):
 ##QUERIES
 
 @app.get("/api/queries")
-def get_queries():
+def get_queries(claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1282,7 +1477,7 @@ def get_queries():
 
 
 @app.get("/api/queries/{query_id}")
-def get_query(query_id:int):
+def get_query(query_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1317,91 +1512,12 @@ def get_query(query_id:int):
     finally:
         if conn:
             conn.close()    
-
-
-@app.post("/api/queries", status_code=201)
-def create_query(query: QueryCreate):
-    conn = None
-
-    try:
-        conn = get_connection()
-
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT account_id
-                FROM users.user
-                WHERE account_id = %s;
-            """, (query.account_id,))
-
-            user = cur.fetchone()
-
-            if not user:
-                raise HTTPException(
-                    status_code=404,
-                    detail="User not found"
-                )
-            
-            #Confirm if invoice exists
-            if query.invoice_id is not None:
-                cur.execute("""
-                    SELECT invoice_id
-                    FROM billing.invoice
-                    WHERE invoice_id = %s;
-                """, (query.invoice_id,))
-
-                invoice = cur.fetchone()
-
-                if not invoice:
-                    raise HTTPException(
-                        status_code=404,
-                        detail="Invoice not found"
-                    )
-
-            cur.execute("""
-                INSERT INTO billing.query(
-                    account_id,
-                    invoice_id,
-                    category,
-                    description
-                )
-                VALUES (%s, %s, %s, %s)
-                RETURNING *;
-            """, (
-                query.account_id,
-                query.invoice_id,
-                query.category,
-                query.description
-            ))
-
-            created_query = cur.fetchone()
-
-        conn.commit()
-
-        return created_query 
-
-    except HTTPException:
-        if conn:
-            conn.rollback()
-        raise
-
-    except Exception:
-        if conn:
-            conn.rollback()
-
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to create query"
-        )
-
-    finally:
-        if conn:
-            conn.close()
         
 
 ##TARIFF
 
 @app.get("/api/tariffs")
-def get_tariffs():
+def get_tariffs(claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1430,7 +1546,7 @@ def get_tariffs():
 
 
 @app.get("/api/tariffs/{tariff_id}")
-def get_tariff(tariff_id:int):
+def get_tariff(tariff_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1470,7 +1586,7 @@ def get_tariff(tariff_id:int):
 ##ADMIN
 
 @app.get("/api/admin/users")
-def get_admin_users():
+def get_admin_users(claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1505,7 +1621,7 @@ def get_admin_users():
 
 
 @app.get("/api/admin/users/{account_id}")
-def get_admin_user(account_id: int):
+def get_admin_user(account_id: int, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1549,7 +1665,7 @@ def get_admin_user(account_id: int):
 
 
 @app.post("/api/admin/users", status_code=201)
-def create_user(create_user:UserCreate):
+def create_user(create_user:UserCreate, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1622,7 +1738,7 @@ def create_user(create_user:UserCreate):
 
 
 @app.put("/api/admin/users/{account_id}")
-def update_profile(account_id:int, update_user:UserUpdate):
+def update_profile(account_id:int, update_user:UserUpdate, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1739,7 +1855,7 @@ def update_profile(account_id:int, update_user:UserUpdate):
 
 
 @app.post("/api/admin/properties/{property_id}/readings", status_code=201)
-def create_reading(property_id: int, reading:ReadingCreate):
+def create_reading(property_id: int, reading:ReadingCreate, claims: dict = Depends(require_admin)):
     conn =None
 
     try:
@@ -1807,7 +1923,7 @@ def create_reading(property_id: int, reading:ReadingCreate):
 
 
 @app.put("/api/admin/readings/{service_reading_id}")
-def update_reading(service_reading_id:int, update_reading:ReadingUpdate):
+def update_reading(service_reading_id:int, update_reading:ReadingUpdate, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1882,7 +1998,7 @@ def update_reading(service_reading_id:int, update_reading:ReadingUpdate):
 
 
 @app.post("/api/admin/properties", status_code=201)
-def create_property(create_property: PropertyCreate):
+def create_property(create_property: PropertyCreate, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -1952,7 +2068,7 @@ def create_property(create_property: PropertyCreate):
 
 
 @app.put("/api/admin/properties/{property_id}")
-def update_property(property_id:int, update_property: PropertyUpdate):
+def update_property(property_id:int, update_property: PropertyUpdate, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -2072,7 +2188,7 @@ def update_property(property_id:int, update_property: PropertyUpdate):
 
 
 @app.post("/api/admin/properties/{property_id}/valuations", status_code=201)
-def create_valuation(property_id: int, valuation:ValuationCreate):
+def create_valuation(property_id: int, valuation:ValuationCreate, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -2144,7 +2260,7 @@ def create_valuation(property_id: int, valuation:ValuationCreate):
 
 
 @app.post("/api/admin/tariffs", status_code=201)
-def create_tariff(tariff: TariffCreate):
+def create_tariff(tariff: TariffCreate, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -2190,7 +2306,7 @@ def create_tariff(tariff: TariffCreate):
 
 
 @app.put("/api/admin/tariffs/{tariff_id}")
-def update_tariff(tariff_id: int, update_tariff:TariffUpdate):
+def update_tariff(tariff_id: int, update_tariff:TariffUpdate, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -2295,7 +2411,7 @@ def update_tariff(tariff_id: int, update_tariff:TariffUpdate):
 
 
 @app.post("/api/admin/properties/{property_id}/invoices", status_code=201)
-def create_invoice(property_id:int):
+def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
@@ -2541,7 +2657,7 @@ def create_invoice(property_id:int):
         
 
 @app.put("/api/admin/queries/{query_id}/status")
-def update_query(query_id:int, updatequery: QueryUpdate):
+def update_query(query_id:int, updatequery: QueryUpdate, claims: dict = Depends(require_admin)):
     conn = None
 
     try:
