@@ -1,5 +1,5 @@
 from fastapi import HTTPException
-from psycopg2 import IntegrityError
+from psycopg import IntegrityError
 
 from database import get_connection
 from graph_client import get_entra_user, EXTERNAL_CELLPHONE_ATTRIBUTE, EXTERNAL_ID_NUMBER_ATTRIBUTE

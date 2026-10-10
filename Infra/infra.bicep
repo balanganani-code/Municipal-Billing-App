@@ -180,7 +180,7 @@ resource kv_secret_db_password 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = 
 
 resource kv_secret_entra_api_client_id 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
   parent: keyvault
-  name: 'entra_api_client_id'
+  name: 'entra-api-client-id'
 
   properties: {
     value: entra_api_client_id
@@ -189,7 +189,7 @@ resource kv_secret_entra_api_client_id 'Microsoft.KeyVault/vaults/secrets@2025-0
 
 resource kv_secret_entra_tenant_id 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
   parent: keyvault
-  name: 'entra_tenant_id'
+  name: 'entra-tenant-id'
 
   properties: {
     value: tenantID
@@ -198,7 +198,7 @@ resource kv_secret_entra_tenant_id 'Microsoft.KeyVault/vaults/secrets@2025-05-01
 
 resource kv_secret_entra_external_tenant_id 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
   parent: keyvault
-  name: 'entra_external_tenant_id'
+  name: 'entra-external-tenant-id'
 
   properties: {
     value: entra_external_tenant_id
@@ -207,7 +207,7 @@ resource kv_secret_entra_external_tenant_id 'Microsoft.KeyVault/vaults/secrets@2
 
 resource kv_secret_entra_external_api_client_id 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
   parent: keyvault
-  name: 'entra_external_api_client_id'
+  name: 'entra-external-api-client-id'
 
   properties: {
     value: entra_external_api_client_id
@@ -216,7 +216,7 @@ resource kv_secret_entra_external_api_client_id 'Microsoft.KeyVault/vaults/secre
 
 resource kv_secret_entra_external_graph_client_secret 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
   parent: keyvault
-  name: 'entra_external_graph_client_secret'
+  name: 'entra-external-graph-client-secret'
 
   properties: {
     value: entra_external_graph_client_secret

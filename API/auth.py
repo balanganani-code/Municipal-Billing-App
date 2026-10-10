@@ -18,6 +18,8 @@ EXTERNAL_API_CLIENT_ID = os.environ["ENTRA_EXTERNAL_API_CLIENT_ID"]
 EXTERNAL_ISSUER = f"https://{EXTERNAL_TENANT_ID}.ciamlogin.com/{EXTERNAL_TENANT_ID}/v2.0"
 EXTERNAL_JWKS_URL = f"https://{EXTERNAL_TENANT_ID}.ciamlogin.com/{EXTERNAL_TENANT_ID}/discovery/v2.0/keys"
 
+EXTERNAL_EXTENSION_CALLER_ID = "99045fe1-7639-4a75-9d4a-577b6ca3810f"
+
 
 security = HTTPBearer()
 
@@ -91,6 +93,7 @@ def get_token_claims(credentials: HTTPAuthorizationCredentials = Depends(securit
             status_code=500,
             detail="Authentication validation failed"
         )
+
 
 def get_authenticated_user(claims: dict = Depends(get_token_claims)):
     scopes = claims.get("scp","").split()
@@ -169,3 +172,54 @@ def get_current_account(claims: dict = Depends(get_authenticated_user)):
         return user
     
     return provision_resident(object_id)
+
+
+def validate_registration_request(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    token = credentials.credentials
+
+    try:
+        signing_key = external_jwks_client.get_signing_key_from_jwt(token)
+
+        claims = jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=["RS256"],
+            audience=EXTERNAL_API_CLIENT_ID,
+            issuer=EXTERNAL_ISSUER,
+            options={
+                "require": ["exp","iat", "iss", "aud"]
+            }
+        )
+
+        ##Verify the request comes from MS Entra
+
+        caller_id = claims.get("azp") or claims.get("appid")
+
+        if caller_id != EXTERNAL_EXTENSION_CALLER_ID:
+            raise HTTPException(
+                status_code=403,
+                detail="Unauthorised registration extension caller"
+            )
+
+        return claims
+
+    except HTTPException:
+        raise
+
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=401,
+            detail="Registration extension token has expired"
+        )
+
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid registration extension token"
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Registration extension authentication failed"
+        )

@@ -1,5 +1,6 @@
-from auth import get_authenticated_user, require_admin, get_current_account
+from auth import require_admin, get_current_account, validate_registration_request
 from database import get_connection
+from registration_validation import validate_sa_id, validate_sa_cellphone
 
 from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field, EmailStr, model_validator
@@ -7,32 +8,6 @@ from typing import Literal
 
 
 app = FastAPI(title="Billing Platform API", version="1.0")
-
-##Test Auth
-
-@app.get("/api/auth/test")
-def test_authenticated_user(
-    claims: dict = Depends(get_authenticated_user)
-):
-    return {
-        "authenticated": True,
-        "object_id": claims.get("oid"),
-        "tenant_id": claims.get("tid"),
-        "scopes": claims.get("scp"),
-        "roles": claims.get("roles", [])
-    }
-
-
-@app.get("/api/auth/admin-test")
-def test_admin(
-    claims: dict = Depends(require_admin)
-):
-    return {
-        "authenticated": True,
-        "admin": True,
-        "object_id": claims.get("oid"),
-        "roles": claims.get("roles", [])
-    }
 
 ##PUT API JSON HANDLING
 
@@ -162,6 +137,55 @@ def database_health():
         if conn:
             conn.close()
 
+
+##USER REGISTRATION VALIDATION
+
+@app.post("/api/auth/validate-registration")
+def validate_registration(payload: dict, claims: dict = Depends(validate_registration_request)):
+    attributes = (
+        payload.get("data",{})
+        .get("userSignUpInfo",{})
+        .get("attributes",{})
+    )
+
+    id_number = attributes.get("extension_3ac8219c68644000bb58683881d8e7c0_IDNumber", {})
+    cellphone = attributes.get("extension_3ac8219c68644000bb58683881d8e7c0_CellphoneNumber", {})
+
+    id_value = id_number.get("value") if isinstance(id_number, dict) else None
+    cellphone_value = cellphone.get("value") if isinstance(cellphone, dict) else None
+
+    errors = {}
+
+    if not validate_sa_id(id_value):
+        errors["extension_3ac8219c68644000bb58683881d8e7c0_IDNumber"] = ("ID number must contain exactly 13 digits.")
+
+    if not validate_sa_cellphone(cellphone_value):
+        errors["extension_3ac8219c68644000bb58683881d8e7c0_CellphoneNumber"] = ("Enter a valid 10-digit South African cellphone number.")
+
+    if errors:
+        return {
+            "data": {
+                "@odata.type": "microsoft.graph.onAttributeCollectionSubmitResponseData",
+                "actions": [
+                    {
+                        "@odata.type": "microsoft.graph.attributeCollectionSubmit.showValidationError",
+                        "message": "Please correct the invalid registration details.",
+                        "attributeErrors": errors
+                    }
+                ]
+            }
+        }
+
+    return {
+        "data": {
+            "@odata.type": "microsoft.graph.onAttributeCollectionSubmitResponseData",
+            "actions": [
+                {
+                    "@odata.type": "microsoft.graph.attributeCollectionSubmit.continueWithDefaultBehavior"
+                }
+            ]
+        }
+    }   
 
 ##USERS
 
@@ -980,7 +1004,7 @@ def create_payment(invoice_id: int, payment: PaymentCreate, account: dict = Depe
 
 ##PROPERTIES
 
-@app.get("/api/properties")
+@app.get("/api/admin/properties")
 def get_properties(claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1008,7 +1032,7 @@ def get_properties(claims: dict = Depends(require_admin)):
             conn.close()
 
 
-@app.get("/api/properties/{property_id}")
+@app.get("/api/admin/properties/{property_id}")
 def get_property(property_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1046,7 +1070,7 @@ def get_property(property_id:int, claims: dict = Depends(require_admin)):
             conn.close()
 
 
-@app.get("/api/properties/{property_id}/valuations")
+@app.get("/api/admin/properties/{property_id}/valuations")
 def get_valuations(property_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1095,7 +1119,7 @@ def get_valuations(property_id:int, claims: dict = Depends(require_admin)):
             conn.close()
         
 
-@app.get("/api/properties/{property_id}/readings")
+@app.get("/api/admin/properties/{property_id}/readings")
 def get_readings(property_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1144,7 +1168,7 @@ def get_readings(property_id:int, claims: dict = Depends(require_admin)):
             conn.close()        
 
 
-@app.get("/api/properties/{property_id}/readings/{service_type}")
+@app.get("/api/admin/properties/{property_id}/readings/{service_type}")
 def get_service_reading(property_id:int, service_type:str, claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1198,7 +1222,7 @@ def get_service_reading(property_id:int, service_type:str, claims: dict = Depend
             conn.close()
 
 
-@app.get("/api/properties/{property_id}/invoices")
+@app.get("/api/admin/properties/{property_id}/invoices")
 def get_property_invoices(property_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1251,7 +1275,7 @@ def get_property_invoices(property_id:int, claims: dict = Depends(require_admin)
 ##INVOICES
 
 
-@app.get("/api/invoices")
+@app.get("/api/admin/invoices")
 def get_invoices(claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1280,7 +1304,7 @@ def get_invoices(claims: dict = Depends(require_admin)):
             conn.close()
 
 
-@app.get("/api/invoices/{invoice_id}")
+@app.get("/api/admin/invoices/{invoice_id}")
 def get_invoice(invoice_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1328,7 +1352,7 @@ def get_invoice(invoice_id:int, claims: dict = Depends(require_admin)):
             conn.close()
 
 
-@app.get("/api/invoices/{invoice_id}/payments")
+@app.get("/api/admin/invoices/{invoice_id}/payments")
 def get_invoice_payments(invoice_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1378,7 +1402,7 @@ def get_invoice_payments(invoice_id:int, claims: dict = Depends(require_admin)):
 
 ##PAYMENTS
 
-@app.get("/api/payments")
+@app.get("/api/admin/payments")
 def get_payments(claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1407,7 +1431,7 @@ def get_payments(claims: dict = Depends(require_admin)):
             conn.close()
 
 
-@app.get("/api/payments/{payment_id}")
+@app.get("/api/admin/payments/{payment_id}")
 def get_payment(payment_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1447,7 +1471,7 @@ def get_payment(payment_id:int, claims: dict = Depends(require_admin)):
 
 ##QUERIES
 
-@app.get("/api/queries")
+@app.get("/api/admin/queries")
 def get_queries(claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1476,7 +1500,7 @@ def get_queries(claims: dict = Depends(require_admin)):
             conn.close()
 
 
-@app.get("/api/queries/{query_id}")
+@app.get("/api/admin/queries/{query_id}")
 def get_query(query_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1516,7 +1540,7 @@ def get_query(query_id:int, claims: dict = Depends(require_admin)):
 
 ##TARIFF
 
-@app.get("/api/tariffs")
+@app.get("/api/admin/tariffs")
 def get_tariffs(claims: dict = Depends(require_admin)):
     conn = None
 
@@ -1545,7 +1569,7 @@ def get_tariffs(claims: dict = Depends(require_admin)):
             conn.close()
 
 
-@app.get("/api/tariffs/{tariff_id}")
+@app.get("/api/admin/tariffs/{tariff_id}")
 def get_tariff(tariff_id:int, claims: dict = Depends(require_admin)):
     conn = None
 
