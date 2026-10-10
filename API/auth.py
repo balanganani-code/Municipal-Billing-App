@@ -2,55 +2,91 @@ import os
 import jwt
 
 from database import get_connection
+from resident_provisioning import provision_resident
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 
-TENANT_ID = os.environ["ENTRA_TENANT_ID"]
-API_CLIENT_ID = os.environ["ENTRA_API_CLIENT_ID"]
+ADMIN_TENANT_ID = os.environ["ENTRA_TENANT_ID"]
+ADMIN_API_CLIENT_ID = os.environ["ENTRA_API_CLIENT_ID"]
+ADMIN_ISSUER = f"https://login.microsoftonline.com/{ADMIN_TENANT_ID}/v2.0"
+ADMIN_JWKS_URL = f"https://login.microsoftonline.com/{ADMIN_TENANT_ID}/discovery/v2.0/keys"
 
-ISSUER = f"https://login.microsoftonline.com/{TENANT_ID}/v2.0"
-JWKS_URL = f"https://login.microsoftonline.com/{TENANT_ID}/discovery/v2.0/keys"
+
+EXTERNAL_TENANT_ID = os.environ["ENTRA_EXTERNAL_TENANT_ID"]
+EXTERNAL_API_CLIENT_ID = os.environ["ENTRA_EXTERNAL_API_CLIENT_ID"]
+EXTERNAL_ISSUER = f"https://{EXTERNAL_TENANT_ID}.ciamlogin.com/{EXTERNAL_TENANT_ID}/v2.0"
+EXTERNAL_JWKS_URL = f"https://{EXTERNAL_TENANT_ID}.ciamlogin.com/{EXTERNAL_TENANT_ID}/discovery/v2.0/keys"
+
 
 security = HTTPBearer()
 
-jwks_client = PyJWKClient(JWKS_URL)
+admin_jwks_client = PyJWKClient(ADMIN_JWKS_URL)
+external_jwks_client = PyJWKClient(EXTERNAL_JWKS_URL)
 
 def get_token_claims(credentials: HTTPAuthorizationCredentials = Depends(security)):
     token = credentials.credentials
 
     try:
-        signing_key = jwks_client.get_signing_key_from_jwt(token)
+        unverified_claims = jwt.decode(token, options={
+            "verify_signature":False,
+            "verify_aud":False,
+            "verify_iss":False
+        },
+        algorithms=["RS256"])
+
+        token_issuer = unverified_claims.get("iss")
+
+        if token_issuer == ADMIN_ISSUER:
+            signing_client = admin_jwks_client
+            expected_audience = ADMIN_API_CLIENT_ID
+            expected_issuer = ADMIN_ISSUER
+        elif token_issuer == EXTERNAL_ISSUER:
+            signing_client = external_jwks_client
+            expected_audience = EXTERNAL_API_CLIENT_ID
+            expected_issuer = EXTERNAL_ISSUER
+        else:
+            raise HTTPException(
+                status_code=401,
+                detail="Untrusted token issuer"
+            )        
+
+        signing_key = signing_client.get_signing_key_from_jwt(token)
 
         claims = jwt.decode(
             token,
             signing_key.key,
             algorithms=["RS256"],
-            audience=API_CLIENT_ID,
-            issuer=ISSUER
+            audience=expected_audience,
+            issuer=expected_issuer,
+            options={
+                "require":[
+                    "exp",
+                    "iat",
+                    "iss",
+                    "aud"
+                ]
+            }
         )
 
         return claims
 
-    except jwt.ExpiredSignatureError as e:
-        print("Expired token:", str(e))
+    except HTTPException:
+        raise
 
+    except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=401,
             detail="Access token has expired"
         )
 
-    except jwt.InvalidTokenError as e:
-        print("Invalid token:", type(e).__name__, str(e))
-
+    except jwt.InvalidTokenError:
         raise HTTPException(
             status_code=401,
             detail="Invalid access token"
         )
 
-    except Exception as e:
-        print("Authentication error:", type(e).__name__, str(e))
-
+    except Exception:
         raise HTTPException(
             status_code=500,
             detail="Authentication validation failed"
@@ -69,6 +105,12 @@ def get_authenticated_user(claims: dict = Depends(get_token_claims)):
 
 
 def require_admin(claims: dict = Depends(get_authenticated_user)):
+    if claims.get("iss") != ADMIN_ISSUER:
+        raise HTTPException(
+            status_code=403,
+            detail="Admin authentication required"
+        )
+
     roles = claims.get("roles",[])
 
     if "Billing.Admin" not in roles:
@@ -81,6 +123,12 @@ def require_admin(claims: dict = Depends(get_authenticated_user)):
 
 
 def get_current_account(claims: dict = Depends(get_authenticated_user)):
+    if claims.get("iss") != EXTERNAL_ISSUER:
+        raise HTTPException(
+            status_code=403,
+            detail="Resident authentication required"
+        )
+
     object_id = claims.get("oid")
 
     if not object_id:
@@ -107,17 +155,6 @@ def get_current_account(claims: dict = Depends(get_authenticated_user)):
 
             user = cur.fetchone()
 
-        if not user:
-            raise HTTPException(
-                status_code=403,
-                detail="Authenticated user is not linked to a billing account"
-            )
-
-        return user
-
-    except HTTPException:
-        raise
-
     except Exception:
         raise HTTPException(
             status_code=500,
@@ -127,3 +164,8 @@ def get_current_account(claims: dict = Depends(get_authenticated_user)):
     finally:
         if conn:
             conn.close()
+
+    if user:
+        return user
+    
+    return provision_resident(object_id)

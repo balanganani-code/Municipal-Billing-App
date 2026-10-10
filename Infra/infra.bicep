@@ -16,6 +16,11 @@ param sql_server_local_admin string
 param sql_server_entra_admin string
 param sql_server_entra_SID string
 
+param entra_api_client_id string
+param entra_external_tenant_id string
+param entra_external_api_client_id string
+param entra_external_graph_client_secret string
+
 //variables used in the script that are dynamically fetched
 
 var region = resourceGroup().location
@@ -170,6 +175,51 @@ resource kv_secret_db_password 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = 
 
   properties: {
     value: sql_server_password
+  }
+}
+
+resource kv_secret_entra_api_client_id 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
+  parent: keyvault
+  name: 'entra_api_client_id'
+
+  properties: {
+    value: entra_api_client_id
+  }
+}
+
+resource kv_secret_entra_tenant_id 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
+  parent: keyvault
+  name: 'entra_tenant_id'
+
+  properties: {
+    value: tenantID
+  }
+}
+
+resource kv_secret_entra_external_tenant_id 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
+  parent: keyvault
+  name: 'entra_external_tenant_id'
+
+  properties: {
+    value: entra_external_tenant_id
+  }
+}
+
+resource kv_secret_entra_external_api_client_id 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
+  parent: keyvault
+  name: 'entra_external_api_client_id'
+
+  properties: {
+    value: entra_external_api_client_id
+  }
+}
+
+resource kv_secret_entra_external_graph_client_secret 'Microsoft.KeyVault/vaults/secrets@2025-05-01' = {
+  parent: keyvault
+  name: 'entra_external_graph_client_secret'
+
+  properties: {
+    value: entra_external_graph_client_secret
   }
 }
 
@@ -339,6 +389,27 @@ resource api_app 'Microsoft.Web/sites@2025-03-01' = {
           name: 'DB_PASSWORD'
           value: '@Microsoft.KeyVault(SecretUri=${kv_secret_db_password.properties.secretUri})'
         }
+        {
+          name: 'ENTRA_API_CLIENT_ID'
+          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_entra_api_client_id.properties.secretUri})'
+        }
+        {
+          name: 'ENTRA_TENANT_ID'
+          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_entra_tenant_id.properties.secretUri})'
+        }
+        {
+          name: 'ENTRA_EXTERNAL_TENANT_ID'
+          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_entra_external_tenant_id.properties.secretUri})'
+        }
+        {
+          name: 'ENTRA_EXTERNAL_API_CLIENT_ID'
+          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_entra_external_api_client_id.properties.secretUri})'
+        }
+        {
+          name: 'ENTRA_EXTERNAL_GRAPH_CLIENT_SECRET'
+          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_entra_external_graph_client_secret.properties.secretUri})'
+        }
+        
       ]
     }
     virtualNetworkSubnetId: snet_app.id
