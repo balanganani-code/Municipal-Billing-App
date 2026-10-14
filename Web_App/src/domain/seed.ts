@@ -233,7 +233,7 @@ export const seed = (): State => {
         invoiceId: bills.at(23)!.id,
         amount: -120,
         reason: "Estimated reading correction",
-        evidence: "Meter comparison verified; fictional fixture",
+        evidence: "Meter comparison verified",
         requestedBy: "u1",
         status: "PENDING",
       },

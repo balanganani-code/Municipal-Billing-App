@@ -284,8 +284,8 @@ export default function Administration({ page }: { page: string }) {
       <Panel title="Operational boundaries">
         <p>
           The browser uses an application API. PostgreSQL and Key Vault remain
-          private backend resources. Local data is fictional and stored on this
-          device. No live system-health statistics are invented.
+          private backend resources. Displayed account data is not sourced from
+          a live City system, and system-health statistics are not live.
         </p>
       </Panel>
     </>

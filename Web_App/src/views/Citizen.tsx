@@ -1042,15 +1042,14 @@ export default function Citizen({ page }: { page: string }) {
         </Panel>
         <Panel title="How my rates are calculated">
           <p>
-            This fixture uses a configured monthly rates charge of{" "}
+            This estimate uses a configured monthly rates charge of{" "}
             <b>
               {money(
                 bill.lines.find((l) => l.service === "Property rates")
                   ?.amount || 0,
               )}
             </b>
-            . This is fictional and is not the City’s official tariff
-            calculation.
+            . This is not the City’s official tariff calculation.
           </p>
           <Table
             headers={["Basis", "Value"]}
@@ -1067,7 +1066,7 @@ export default function Citizen({ page }: { page: string }) {
               ["Applicable official tariff", "Awaiting municipal API"],
             ]}
           />
-          <h3>Valuation history · fictional records</h3>
+          <h3>Valuation history</h3>
           <Table
             headers={["Period", "Valuation", "Category"]}
             rows={(s.valuations || [])

@@ -191,7 +191,6 @@ export default function Workspace() {
             )}
           </div>
           <div className="topbar-right">
-            <span className="dev-chip">Fictional development data</span>
             {role === "Citizen" && (
               <Link to="/app/notifications" aria-label="Notifications">
                 <Bell size={21} />
@@ -296,7 +295,7 @@ export default function Workspace() {
           )}
         </main>
         <div className="workspace-footer">
-          CoJ Billing · Development provider · No real payments processed
+          CoJ Billing
         </div>
       </div>
     </div>

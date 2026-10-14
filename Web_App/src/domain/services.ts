@@ -942,7 +942,7 @@ export class AuthService {
     if (!account)
       throw new DomainError(
         "ACCOUNT_NOT_FOUND",
-        "Use an existing fictional account reference, e.g. ACC-004821.",
+        "Use an existing account reference, e.g. ACC-004821.",
         404,
       );
     const salt = crypto.randomUUID(),

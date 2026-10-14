@@ -87,7 +87,7 @@ export default function Public() {
             </h1>
             <p className="muted">
               {config.auth === "local"
-                ? "Local development identity · use fictional information only."
+                ? "Use the provided test credentials for this evaluation."
                 : "Sign in through your configured Microsoft identity provider."}
             </p>
             {mode === "otp" ? (
@@ -337,10 +337,6 @@ export default function Public() {
               <figcaption>Johannesburg · Municipal account services</figcaption>
             </figure>
           </section>
-          <div className="service-strip">
-            <span>DEVELOPMENT ENVIRONMENT</span>Fictional account records. No
-            real payments or live City statistics.
-          </div>
           <section className="public-section">
             <div className="section-title">
               <div>
@@ -367,7 +363,7 @@ export default function Public() {
               <h2>Important notices</h2>
               <article className="notice-card">
                 <BadgeText text="PLATFORM NOTICE" />
-                <h3>Welcome to the CoJ Billing development platform</h3>
+                <h3>Welcome to CoJ Billing</h3>
                 <p>
                   Explore your account, compare bills and follow your requests.
                   Live municipal integrations are pending.
@@ -432,8 +428,8 @@ export default function Public() {
                 Open billing queries
               </Link>
               <p className="muted">
-                This development platform is not an official City contact
-                channel. Confirm contact details through the municipality’s
+                This is not an official City contact channel. Confirm contact
+                details through the municipality’s
                 official website.
               </p>
             </>
@@ -454,8 +450,6 @@ export default function Public() {
           </Link>
         </div>
         <small>
-          Development environment · fictional records · integration pending
-          <br />
           Skyline photo: (WT-shared) NJR ZA / Wikimedia Commons ·{" "}
           <a href="https://creativecommons.org/licenses/by-sa/3.0/">
             CC BY-SA 3.0

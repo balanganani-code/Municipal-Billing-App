@@ -195,7 +195,7 @@ export default function Management({ page }: { page: string }) {
           )}
         </Panel>
         <Chart
-          title="Arrears ageing (R) · dated fictional ledger"
+          title="Arrears ageing (R)"
           data={ManagementService.ageing(s, accountId || undefined, service)}
           keys={["amount"]}
           type="bar"
@@ -282,10 +282,10 @@ export default function Management({ page }: { page: string }) {
             rows={r.rows}
           />
           <p className="muted">
-            Source: fictional local records. Revenue uses current charges;
+            Source: account records available in this environment. Revenue uses current charges;
             collections use successful payments. Service filter applies to
             billed revenue only. Transaction reports contain all available
-            fixture records.
+            account records.
           </p>
           <Table
             headers={r.headers}
@@ -299,8 +299,8 @@ export default function Management({ page }: { page: string }) {
     <>
       {controls}
       <p className="info">
-        Fictional development dataset · Calculated from local account records,
-        not live City totals.
+        Calculated from account records in this environment; figures are not
+        official City totals.
       </p>
       <Kpis
         items={[

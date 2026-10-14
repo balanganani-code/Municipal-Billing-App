@@ -190,7 +190,7 @@ export async function downloadPdf(
   pdf.text(title, 18, 34);
   pdf.setFontSize(9);
   pdf.text(
-    "Fictional development record - not a municipal financial document",
+    "Not an official municipal financial document",
     18,
     43,
   );
