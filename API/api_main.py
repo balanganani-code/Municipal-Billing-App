@@ -1760,6 +1760,10 @@ def create_user(create_user:UserCreate, claims: dict = Depends(require_admin)):
             detail="Failed to create user"
         )
 
+    finally:
+        if conn:
+            conn.close()
+
 
 @app.put("/api/admin/users/{account_id}")
 def update_profile(account_id:int, update_user:UserUpdate, claims: dict = Depends(require_admin)):
@@ -1900,6 +1904,27 @@ def create_reading(property_id: int, reading:ReadingCreate, claims: dict = Depen
                     detail="Property not found"
                 )
 
+            ##Confirm that reading for water and electricity is higher than previous month
+
+            if reading.service_type == "water" or reading.service_type == "electricity":
+                cur.execute("""
+                    SELECT reading
+                    FROM rates.service_reading
+                    WHERE property_id = %s
+                    AND service_type = %s
+                    ORDER BY date_of_reading DESC
+                    LIMIT 1;
+                """, (property_id,reading.service_type))
+
+                previous_reading = cur.fetchone()
+
+                if previous_reading:
+                    if reading.reading < previous_reading["reading"]:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="New meter reading cannot be lower than the previous reading"
+                        )
+
             cur.execute("""
                 INSERT INTO rates.service_reading(
                     service_type,
@@ -1954,11 +1979,14 @@ def update_reading(service_reading_id:int, update_reading:ReadingUpdate, claims:
         conn = get_connection()
 
         with conn.cursor() as cur:
+
             cur.execute("""
                 SELECT 
                     service_reading_id,
                     service_type,
-                    reading
+                    reading,
+                    property_id,
+                    date_of_reading
                 FROM rates.service_reading
                 WHERE service_reading_id = %s;
             """, (service_reading_id,))
@@ -1970,7 +1998,7 @@ def update_reading(service_reading_id:int, update_reading:ReadingUpdate, claims:
                     status_code=404,
                     detail="Service reading not found"
                 )
-
+                    
             if update_reading.reading is None:
                 reading = service_reading["reading"]
             else:
@@ -1981,6 +2009,59 @@ def update_reading(service_reading_id:int, update_reading:ReadingUpdate, claims:
             else:
                 service_type = update_reading.service_type.lower()
 
+            #review previous service reading for electicity and water
+
+            if service_type == "water" or service_type == "electricity":
+                cur.execute("""
+                    SELECT reading
+                    FROM rates.service_reading
+                    WHERE property_id = %s
+                    AND service_type = %s
+                    AND date_of_reading < %s
+                    AND service_reading_id <> %s
+                    ORDER BY date_of_reading DESC
+                    LIMIT 1;
+                """, (
+                    service_reading["property_id"],
+                    service_type,
+                    service_reading["date_of_reading"],
+                    service_reading["service_reading_id"]
+                ))
+
+                previous_reading = cur.fetchone()
+
+                if previous_reading:
+                    if reading < previous_reading["reading"]:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="New meter reading cannot be lower than the previous reading"
+                        )
+
+                cur.execute("""
+                    SELECT reading
+                    FROM rates.service_reading
+                    WHERE property_id = %s
+                    AND service_type = %s
+                    AND date_of_reading > %s
+                    AND service_reading_id <> %s
+                    ORDER BY date_of_reading ASC
+                    LIMIT 1;
+                """, (
+                    service_reading["property_id"],
+                    service_type,
+                    service_reading["date_of_reading"],
+                    service_reading["service_reading_id"]
+                ))
+
+                next_reading = cur.fetchone()
+
+                if next_reading:
+                    if reading > next_reading["reading"]:
+                        raise HTTPException(
+                            status_code = 400,
+                            detail = "New meter reading cannot be larger than the following reading"
+                        )
+                
 
             cur.execute("""
                 UPDATE rates.service_reading
@@ -2548,7 +2629,7 @@ def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
                     effective_to
                 FROM billing.tariff
                 WHERE current = TRUE
-                ORDER BY service_type, effective_from
+                ORDER BY service_type, effective_from;
             """)
 
             tariffs = cur.fetchall()
@@ -2571,7 +2652,7 @@ def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
                 FROM rates.valuation
                 WHERE property_id = %s
                 AND date_of_valuation <= CURRENT_DATE
-                ORDER BY date_of_valuation DESC
+                ORDER BY date_of_valuation DESC;
             """, (property_id,))
 
             valuation = cur.fetchone()
@@ -2599,7 +2680,7 @@ def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
                     'Unpaid',
                     %s
                 )
-                RETURNING *
+                RETURNING *;
             """, (property_id,))
 
             created_invoice = cur.fetchone()
@@ -2628,7 +2709,7 @@ def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
                         %s,
                         %s
                     )
-                    RETURNING *
+                    RETURNING *;
                 """, (
                     tariff["service_type"],
                     tariff["rate"],
@@ -2646,7 +2727,38 @@ def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
                 if service_type == "electricity" and property["prepaid_electricity"]:
                     continue
 
-                usage = service_reading["reading"]
+                ## Get previous water and electricity reading
+                if service_type in ["water","electricity"]:
+                    cur.execute("""
+                        SELECT reading
+                        FROM rates.service_reading
+                        WHERE service_type = %s
+                        AND date_of_reading < %s
+                        AND property_id = %s
+                        ORDER BY date_of_reading DESC
+                        LIMIT 1;
+                    """,(
+                        service_type,
+                        service_reading["date_of_reading"],
+                        property_id,
+                    ))
+
+                    previous_reading = cur.fetchone()
+
+                    if not previous_reading:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"No previous meter reading found for {service_type}"
+        )
+                    usage = service_reading["reading"] - previous_reading["reading"]
+            
+                    if usage < 0:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Invalid cumulative reading for {service_type}"
+                        )
+                else:
+                    usage = service_reading["reading"]
 
                 service_tariffs = [
                     tariff for tariff in tariffs
@@ -2695,7 +2807,7 @@ def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
                             %s,
                             %s
                         )
-                        RETURNING *
+                        RETURNING *;
                     """, (
                         service_type,
                         units_consumed,
