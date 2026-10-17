@@ -80,7 +80,7 @@ class ValuationCreate(BaseModel):
 
 
 class TariffCreate(BaseModel):
-    service_type: Literal["water", "electricity", "sewage", "waste"]
+    service_type: Literal["water", "electricity", "sewage", "waste", "rate"]
     description: str | None = None
     rate: float = Field(gt=0)
     effective_from: float = Field(ge=0)
@@ -95,7 +95,7 @@ class TariffCreate(BaseModel):
 
 
 class TariffUpdate(BaseModel):
-    service_type: Literal["water", "electricity", "sewage", "waste"] | None = None
+    service_type: Literal["water", "electricity", "sewage", "waste", "rate"] | None = None
     description: str | None = None
     rate: float | None = Field(default=None, gt=0)
     effective_from: float | None = Field(default=None, ge=0)
@@ -2553,6 +2553,35 @@ def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
 
             tariffs = cur.fetchall()
 
+            rate_tarrifs = [
+                tariff for tariff in tariffs
+                if tariff["service_type"].lower() == "rate"
+            ]
+
+            if len(rate_tarrifs) != 1:
+                raise HTTPException(
+                    status_code = 400,
+                    detail="Expected to receive one current property rates."
+                )
+
+            ##Fetch latest property valuation
+
+            cur.execute("""
+                SELECT valuation
+                FROM rates.valuation
+                WHERE property_id = %s
+                AND date_of_valuation <= CURRENT_DATE
+                ORDER BY date_of_valuation DESC
+            """, (property_id,))
+
+            valuation = cur.fetchone()
+
+            if not valuation:
+                raise HTTPException(
+                    status_code=400,
+                    detail="No valuation for the property"
+                )
+
             #Generate invoice
 
             cur.execute("""
@@ -2577,6 +2606,40 @@ def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
 
             invoice_total = 0
 
+            for tariff in rate_tarrifs:
+                amount = round(valuation["valuation"] * tariff["rate"],2)
+
+                cur.execute("""
+                    INSERT INTO billing.invoice_item (
+                        date_captured,
+                        service_type,
+                        units_consumed,
+                        rate,
+                        amount,
+                        invoice_id,
+                        tariff_id
+                    )
+                    VALUES (
+                        CURRENT_DATE,
+                        %s,
+                        1,
+                        %s,
+                        %s,
+                        %s,
+                        %s
+                    )
+                    RETURNING *
+                """, (
+                    tariff["service_type"],
+                    tariff["rate"],
+                    amount,
+                    created_invoice["invoice_id"],
+                    tariff["tariff_id"]
+                ))
+
+                invoice_total += amount
+
+
             for service_reading in service_readings:
                 service_type = service_reading["service_type"].lower()
 
@@ -2595,8 +2658,8 @@ def create_invoice(property_id:int, claims: dict = Depends(require_admin)):
                         status_code=400,
                         detail=f"No current tariff found for {service_type}"
                     )
-
-                for tariff in service_tariffs:
+              
+                for tariff in service_tariffs:                      
                     effective_from = tariff["effective_from"]
                     effective_to = tariff["effective_to"]
 

@@ -29,7 +29,6 @@ CREATE TABLE IF NOT EXISTS rates.property (
                 'agricultural'
             )
         ),
-    date_of_evaluation DATE,
     prepaid_electricity BOOLEAN NOT NULL,
     account_owner BIGINT,
     CONSTRAINT fk_account_owner FOREIGN KEY (account_owner) REFERENCES users.user(account_id)
@@ -86,7 +85,8 @@ CREATE TABLE IF NOT EXISTS billing.tariff (
                 'water',
                 'electricity',
                 'sewage',
-                'waste'
+                'waste',
+                'rate'
             )
         ),
     description VARCHAR(255),
