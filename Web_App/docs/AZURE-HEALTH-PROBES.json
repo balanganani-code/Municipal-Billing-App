@@ -1,0 +1,32 @@
+[
+  {
+    "path": "/health",
+    "status": 200,
+    "body": "{\"status\":\"ok\",\"service\":\"billing-platform-api\"}",
+    "headers": {
+      "Content-Length": "48",
+      "Connection": "close",
+      "Content-Type": "application/json",
+      "Date": "Mon, 12 Oct 2026 11:38:11 GMT",
+      "Server": "uvicorn",
+      "Set-Cookie": "ARRAffinity=5683c7fa3d3a15ef56d14498578fe25e0e24d6503c0198e6a85972bfd3494ee6;Path=/;HttpOnly;Secure;Domain=api-billingplatform-dev-4coiylj2n5v6m.azurewebsites.net"
+    }
+  },
+  {
+    "path": "/health/database",
+    "status": 200,
+    "body": "{\"status\":\"ok\",\"database\":\"connected\"}",
+    "headers": {
+      "Content-Length": "38",
+      "Connection": "close",
+      "Content-Type": "application/json",
+      "Date": "Mon, 12 Oct 2026 11:38:11 GMT",
+      "Server": "uvicorn",
+      "Set-Cookie": "ARRAffinity=5683c7fa3d3a15ef56d14498578fe25e0e24d6503c0198e6a85972bfd3494ee6;Path=/;HttpOnly;Secure;Domain=api-billingplatform-dev-4coiylj2n5v6m.azurewebsites.net"
+    }
+  },
+  {
+    "path": "/api/me",
+    "error": "HTTP Error 401: Unauthorized"
+  }
+]
