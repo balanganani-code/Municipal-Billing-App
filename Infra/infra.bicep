@@ -383,11 +383,7 @@ resource api_app 'Microsoft.Web/sites@2025-03-01' = {
         }
         {
           name: 'DB_USER'
-          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_db_user.properties.secretUri})'
-        }
-        {
-          name: 'DB_PASSWORD'
-          value: '@Microsoft.KeyVault(SecretUri=${kv_secret_db_password.properties.secretUri})'
+          value: 'SQL Admin'
         }
         {
           name: 'ENTRA_API_CLIENT_ID'
@@ -408,6 +404,10 @@ resource api_app 'Microsoft.Web/sites@2025-03-01' = {
         {
           name: 'ENTRA_EXTERNAL_GRAPH_CLIENT_SECRET'
           value: '@Microsoft.KeyVault(SecretUri=${kv_secret_entra_external_graph_client_secret.properties.secretUri})'
+        }
+        {
+          name: 'AZURE_CLIENT_ID'
+          value:mi_api.properties.clientId
         }
         
       ]

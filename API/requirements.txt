@@ -5,3 +5,4 @@ pydantic
 email-validator
 requests
 PyJWT[crypto]
+azure-identity
