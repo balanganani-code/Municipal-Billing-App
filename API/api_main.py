@@ -6,8 +6,6 @@ from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field, EmailStr, model_validator
 from typing import Literal
 
-import logging
-
 
 app = FastAPI(title="Billing Platform API", version="1.0")
 
@@ -114,8 +112,6 @@ def health():
         "service":"billing-platform-api"
     }
 
-logger = logging.getLogger(__name__)
-
 @app.get("/health/database")
 def database_health():
     conn = None
@@ -132,8 +128,6 @@ def database_health():
         }
 
     except Exception:
-        logger.exception("Database health check failed")
-
         raise HTTPException(
             status_code=503,
             detail="Database connection failed"
