@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="propertySpinner" type="id"/>
+    <item name="invoiceSummaryText" type="id"/>
+</resources>
