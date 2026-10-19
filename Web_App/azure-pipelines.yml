@@ -1,0 +1,42 @@
+trigger:
+  branches:
+    include: [main, develop]
+pool:
+  vmImage: ubuntu-latest
+steps:
+  - task: NodeTool@0
+    inputs:
+      versionSpec: '24.x'
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: '3.12'
+  - script: npm ci && npm test && npm run build
+    displayName: Test and build frontend
+  - script: |
+      python -m pip install -r server/requirements.txt -r server/requirements-dev.txt
+      cd server
+      python -m pytest -q
+    displayName: Test backend rules and authentication
+  - script: |
+      python - <<'PY'
+      import os, shutil
+      from pathlib import Path
+      target=Path(os.environ['BUILD_ARTIFACTSTAGINGDIRECTORY'])/'application'
+      target.mkdir(parents=True,exist_ok=True)
+      shutil.copytree('server',target/'server',ignore=shutil.ignore_patterns('.venv','__pycache__','.pytest_cache','*.db'))
+      shutil.copytree('htdocs',target/'htdocs')
+      shutil.copytree('src',target/'src')
+      (target/'docs').mkdir()
+      shutil.copy('docs/AZURE-SUPPLIED-OPENAPI.json',target/'docs/AZURE-SUPPLIED-OPENAPI.json')
+      shutil.copy('requirements.txt',target/'requirements.txt')
+      shutil.copy('startup.sh',target/'startup.sh')
+      PY
+    displayName: Package combined program
+  - task: ArchiveFiles@2
+    inputs:
+      rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/application'
+      includeRootFolder: false
+      archiveType: zip
+      archiveFile: '$(Build.ArtifactStagingDirectory)/coj-application.zip'
+  - publish: '$(Build.ArtifactStagingDirectory)/coj-application.zip'
+    artifact: application

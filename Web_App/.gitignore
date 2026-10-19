@@ -1,0 +1,10 @@
+node_modules/
+htdocs/
+.env
+output/
+
+server/.venv/
+**/__pycache__/
+**/.pytest_cache/
+*.db
+server/*.db

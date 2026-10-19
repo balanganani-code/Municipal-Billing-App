@@ -1,0 +1,12 @@
+{
+  "errors": [],
+  "verified": [
+    "Username/password login",
+    "Citizen staff-navigation exclusion",
+    "HttpOnly session restored after page reload",
+    "Query saved to database",
+    "Sign-out and re-login persistence",
+    "390px layout"
+  ],
+  "backend": "Local running FastAPI with SQLite; not Azure"
+}
