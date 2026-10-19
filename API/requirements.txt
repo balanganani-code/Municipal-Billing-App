@@ -1,8 +1,0 @@
-fastapi
-uvicorn
-psycopg[binary]
-pydantic
-email-validator
-requests
-PyJWT[crypto]
-azure-identity
