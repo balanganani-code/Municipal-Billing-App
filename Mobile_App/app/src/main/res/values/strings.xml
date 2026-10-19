@@ -1,0 +1,29 @@
+<resources>
+    <string name="Mobiles">City of Johannesburg My Account</string>
+    <!-- TODO: Remove or change this placeholder text -->
+    <string name="hello_blank_fragment">Hello blank fragment</string>
+    <string name="text1">Sign up to get started</string>
+    <string name="Profile">Profile</string>
+    <string name="Bills">Bills</string>
+    <string name="Home">Home</string>
+
+    <string-array name="queries">
+        <item>Incorrect Reading</item>
+        <item>Estimated Reading </item>
+        <item>Missing Payment</item>
+        <item>Duplicate Charges</item>
+        <item>Incorrect Tariff</item>
+        <item>Property Rates</item>
+        <item>Refund</item>
+        <item> Account Ownership</item>
+        <item>Other</item>
+
+
+    </string-array>
+
+    <string-array name="contact">
+        <item>Select contact method</item>
+        <item>Email</item>
+        <item>Phone</item>
+    </string-array>
+</resources>

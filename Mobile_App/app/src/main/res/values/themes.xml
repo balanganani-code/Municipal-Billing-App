@@ -1,0 +1,27 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Base.Theme.Mobiles" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/third_color</item>
+        <item name="colorPrimaryDark">@color/fourth_color</item>
+        <item name="colorAccent">@color/second_color</item>
+    </style>
+
+
+
+
+    <style name="Theme.Mobiles" parent="Base.Theme.Mobiles" />
+
+       <style name="CircularImageView" parent=" ">
+        <item name="cornerSize"> 50%</item>
+        <item name="cornerFamily">rounded</item>
+    </style>
+
+</resources>
+
+
+
+
+
+
+
+
