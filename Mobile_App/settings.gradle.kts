@@ -16,9 +16,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven { url = uri("https://pkgs.dev.azure.com/MicrosoftDeviceSDK/7s/_packaging/SurfaceDuoSDK/maven/v1") }
     }
 }
 
 rootProject.name = "Mobiles"
 include(":app")
- 

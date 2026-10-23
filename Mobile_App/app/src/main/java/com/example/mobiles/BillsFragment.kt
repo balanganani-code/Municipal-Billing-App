@@ -6,150 +6,73 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.graphics.pdf.PdfDocument
 import android.graphics.drawable.GradientDrawable
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import com.google.android.material.card.MaterialCardView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class BillsFragment : Fragment() {
 
-    private var propertySpinner: Spinner? = null
+    private var billsRoot: View? = null
+    private var residentNameText: TextView? = null
+    private var propertyAddressText: TextView? = null
     private var outstandingBalanceText: TextView? = null
     private var invoiceSummaryText: TextView? = null
+    private var pageMessageText: TextView? = null
+    private var retryBillsButton: Button? = null
     private var invoiceContainer: LinearLayout? = null
 
-    private var selectedPropertyIndex = 0
+    private var selectedPropertyAddress = ""
     private var pendingPdfInvoice: Invoice? = null
-    private var pendingPdfPropertyName = ""
+    private var pendingPdfAddress = ""
 
-    private enum class InvoiceStatus {
-        PAID,
-        UNPAID
-    }
+    private data class Property(
+        val id: Int,
+        val address: String
+    )
 
     private data class Charge(
         val name: String,
-        val amount: Int
+        val amount: Double
     )
 
     private data class Invoice(
-        val month: String,
-        val charges: List<Charge>,
-        val status: InvoiceStatus,
+        val id: Int,
+        val generatedDate: String,
         val dueDate: String,
-        val paymentDate: String? = null
+        val amount: Double,
+        val status: String,
+        val charges: List<Charge>,
+        val paidAmount: Double,
+        val lastPaymentDate: String?
     ) {
-        val total: Int
-            get() = charges.sumOf { it.amount }
+        val outstanding: Double
+            get() = (amount - paidAmount).coerceAtLeast(0.0)
+
+        val isPaid: Boolean
+            get() = outstanding < 0.01 || status.equals("Paid", true)
     }
 
-    private data class Property(
-        val label: String,
+    private data class BillsData(
+        val residentName: String,
+        val property: Property?,
         val invoices: List<Invoice>
-    )
-
-    private val properties = listOf(
-        Property(
-            label = "Residential property - Example Street",
-            invoices = listOf(
-                Invoice(
-                    month = "October 2026",
-                    charges = listOf(
-                        Charge("Water", 350),
-                        Charge("Electricity", 900),
-                        Charge("Property rates", 650),
-                        Charge("Waste removal", 200),
-                        Charge("Sanitation", 350)
-                    ),
-                    status = InvoiceStatus.UNPAID,
-                    dueDate = "31 October 2026"
-                ),
-                Invoice(
-                    month = "September 2026",
-                    charges = listOf(
-                        Charge("Water", 330),
-                        Charge("Electricity", 820),
-                        Charge("Property rates", 650),
-                        Charge("Waste removal", 200),
-                        Charge("Sanitation", 310)
-                    ),
-                    status = InvoiceStatus.PAID,
-                    dueDate = "30 September 2026",
-                    paymentDate = "25 September 2026"
-                ),
-                Invoice(
-                    month = "August 2026",
-                    charges = listOf(
-                        Charge("Water", 310),
-                        Charge("Electricity", 760),
-                        Charge("Property rates", 650),
-                        Charge("Waste removal", 200),
-                        Charge("Sanitation", 260)
-                    ),
-                    status = InvoiceStatus.PAID,
-                    dueDate = "31 August 2026",
-                    paymentDate = "28 August 2026"
-                )
-            )
-        ),
-        Property(
-            label = "Commercial property - Example Avenue",
-            invoices = listOf(
-                Invoice(
-                    month = "October 2026",
-                    charges = listOf(
-                        Charge("Water", 680),
-                        Charge("Electricity", 2100),
-                        Charge("Property rates", 1300),
-                        Charge("Waste removal", 380),
-                        Charge("Sanitation", 400)
-                    ),
-                    status = InvoiceStatus.UNPAID,
-                    dueDate = "31 October 2026"
-                ),
-                Invoice(
-                    month = "September 2026",
-                    charges = listOf(
-                        Charge("Water", 620),
-                        Charge("Electricity", 1900),
-                        Charge("Property rates", 1300),
-                        Charge("Waste removal", 350),
-                        Charge("Sanitation", 350)
-                    ),
-                    status = InvoiceStatus.PAID,
-                    dueDate = "30 September 2026",
-                    paymentDate = "24 September 2026"
-                ),
-                Invoice(
-                    month = "August 2026",
-                    charges = listOf(
-                        Charge("Water", 590),
-                        Charge("Electricity", 1750),
-                        Charge("Property rates", 1300),
-                        Charge("Waste removal", 300),
-                        Charge("Sanitation", 270)
-                    ),
-                    status = InvoiceStatus.PAID,
-                    dueDate = "31 August 2026",
-                    paymentDate = "27 August 2026"
-                )
-            )
-        )
     )
 
     private val pdfCreator =
@@ -164,7 +87,7 @@ class BillsFragment : Fragment() {
                     createInvoicePdf(
                         uri = uri,
                         invoice = invoice,
-                        propertyName = pendingPdfPropertyName
+                        propertyAddress = pendingPdfAddress
                     )
 
                     Toast.makeText(
@@ -173,20 +96,13 @@ class BillsFragment : Fragment() {
                         Toast.LENGTH_LONG
                     ).show()
 
-                } catch (_: Exception) {
+                } catch (exception: Exception) {
                     Toast.makeText(
                         requireContext(),
-                        "Could not save the PDF. Please try again.",
+                        "Could not save the invoice PDF.",
                         Toast.LENGTH_LONG
                     ).show()
                 }
-
-            } else if (uri == null) {
-                Toast.makeText(
-                    requireContext(),
-                    "PDF saving cancelled.",
-                    Toast.LENGTH_SHORT
-                ).show()
             }
 
             pendingPdfInvoice = null
@@ -197,99 +113,366 @@ class BillsFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-
-        val view = inflater.inflate(
+        return inflater.inflate(
             R.layout.fragment_bills,
             container,
             false
         )
+    }
 
-        propertySpinner =
-            view.findViewById(R.id.propertySpinner)
+    override fun onViewCreated(
+        view: View,
+        savedInstanceState: Bundle?
+    ) {
+        super.onViewCreated(view, savedInstanceState)
 
+        billsRoot = view
+
+        residentNameText = view.findViewById(R.id.residentNameText)
+        propertyAddressText = view.findViewById(R.id.propertyAddressText)
         outstandingBalanceText =
             view.findViewById(R.id.outstandingBalanceText)
+        invoiceSummaryText = view.findViewById(R.id.invoiceSummaryText)
+        pageMessageText = view.findViewById(R.id.pageMessageText)
+        retryBillsButton = view.findViewById(R.id.retryBillsButton)
+        invoiceContainer = view.findViewById(R.id.invoiceContainer)
 
-        invoiceSummaryText =
-            view.findViewById(R.id.invoiceSummaryText)
+        retryBillsButton?.setOnClickListener {
+            loadBills(view)
+        }
 
-        invoiceContainer =
-            view.findViewById(R.id.invoiceContainer)
+        loadBills(view)
+    }
 
-        val propertyNames = properties.map { it.label }
+    private fun loadBills(root: View) {
+        invoiceContainer?.removeAllViews()
 
-        val spinnerAdapter = ArrayAdapter(
-            requireContext(),
-            android.R.layout.simple_spinner_item,
-            propertyNames
-        )
+        pageMessageText?.text = "Loading your bills..."
+        pageMessageText?.visibility = View.VISIBLE
+        retryBillsButton?.visibility = View.GONE
 
-        spinnerAdapter.setDropDownViewResource(
-            android.R.layout.simple_spinner_dropdown_item
-        )
+        val token = ResidentSession.accessToken
 
-        propertySpinner?.adapter = spinnerAdapter
+        if (token.isNullOrBlank()) {
+            showError(
+                root,
+                "Your session has expired. Please sign in again."
+            )
+            return
+        }
 
-        propertySpinner?.onItemSelectedListener =
-            object : AdapterView.OnItemSelectedListener {
+        Thread {
+            try {
+                val data = fetchBills(token)
 
-                override fun onItemSelected(
-                    parent: AdapterView<*>?,
-                    selectedView: View?,
-                    position: Int,
-                    id: Long
-                ) {
-                    selectedPropertyIndex = position
-                    renderInvoices()
+                activity?.runOnUiThread {
+                    if (!isAdded || billsRoot !== root) {
+                        return@runOnUiThread
+                    }
+
+                    displayBills(root, data)
                 }
 
-                override fun onNothingSelected(
-                    parent: AdapterView<*>?
-                ) {
+            } catch (exception: Exception) {
+                activity?.runOnUiThread {
+                    if (!isAdded || billsRoot !== root) {
+                        return@runOnUiThread
+                    }
+
+                    showError(
+                        root,
+                        exception.message ?: "Could not load your bills."
+                    )
+                }
+            }
+        }.start()
+    }
+
+    private fun fetchBills(token: String): BillsData {
+        val propertyResponse = ResidentApi.get(
+            path = "/api/me/properties",
+            token = token
+        )
+
+        checkResponse(
+            propertyResponse,
+            "Could not load your property"
+        )
+
+        val propertyPayload = JSONObject(propertyResponse.body)
+
+        val residentName = listOf(
+            propertyPayload.optString("first_name", ""),
+            propertyPayload.optString("last_name", "")
+        ).filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { "Resident" }
+
+        val propertyArray =
+            propertyPayload.optJSONArray("properties") ?: JSONArray()
+
+        if (propertyArray.length() == 0) {
+            return BillsData(
+                residentName = residentName,
+                property = null,
+                invoices = emptyList()
+            )
+        }
+
+        val propertyObject = propertyArray.getJSONObject(0)
+        val propertyId = propertyObject.optInt("property_id", -1)
+
+        if (propertyId < 0) {
+            throw IllegalStateException(
+                "The property information did not contain a property ID."
+            )
+        }
+
+        val address = listOf(
+            propertyObject.optString("street_address", ""),
+            propertyObject.optString("suburb", ""),
+            propertyObject.optString("city", ""),
+            propertyObject.optString("postal_code", "")
+        ).filter {
+            it.isNotBlank() && it != "null"
+        }.joinToString(", ")
+            .ifBlank { "Address unavailable" }
+
+        val property = Property(
+            id = propertyId,
+            address = address
+        )
+
+        val invoiceResponse = ResidentApi.get(
+            path = "/api/me/invoices",
+            token = token
+        )
+
+        checkResponse(
+            invoiceResponse,
+            "Could not load invoices"
+        )
+
+        val paymentResponse = ResidentApi.get(
+            path = "/api/me/payments",
+            token = token
+        )
+
+        checkResponse(
+            paymentResponse,
+            "Could not load payment history"
+        )
+
+        val paymentPayload = JSONObject(paymentResponse.body)
+        val paymentArray =
+            paymentPayload.optJSONArray("payments") ?: JSONArray()
+
+        val paidTotals = mutableMapOf<Int, Double>()
+        val paymentDates = mutableMapOf<Int, String>()
+
+        for (index in 0 until paymentArray.length()) {
+            val payment = paymentArray.optJSONObject(index) ?: continue
+
+            val invoiceId = payment.optInt("invoice_id", -1)
+            if (invoiceId < 0) continue
+
+            val amount = payment.optDouble("amount", 0.0)
+
+            paidTotals[invoiceId] =
+                (paidTotals[invoiceId] ?: 0.0) + amount
+
+            if (!paymentDates.containsKey(invoiceId)) {
+                paymentDates[invoiceId] =
+                    payment.optString("date_paid", "")
+            }
+        }
+
+        val invoicePayload = JSONObject(invoiceResponse.body)
+        val invoiceArray =
+            invoicePayload.optJSONArray("invoices") ?: JSONArray()
+
+        val invoices = mutableListOf<Invoice>()
+
+        for (index in 0 until invoiceArray.length()) {
+            val invoiceObject =
+                invoiceArray.optJSONObject(index) ?: continue
+
+            if (invoiceObject.optInt("property_id", -1) != property.id) {
+                continue
+            }
+
+            val invoiceId = invoiceObject.optInt("invoice_id", -1)
+            if (invoiceId < 0) continue
+
+            val detailResponse = ResidentApi.get(
+                path = "/api/me/invoices/$invoiceId",
+                token = token
+            )
+
+            val charges = if (detailResponse.statusCode in 200..299) {
+                readCharges(JSONObject(detailResponse.body))
+            } else {
+                emptyList()
+            }
+
+            invoices.add(
+                Invoice(
+                    id = invoiceId,
+                    generatedDate = invoiceObject.optString(
+                        "generated_date", ""
+                    ),
+                    dueDate = invoiceObject.optString(
+                        "due_date", ""
+                    ),
+                    amount = invoiceObject.optDouble("amount", 0.0),
+                    status = invoiceObject.optString("status", "Unpaid"),
+                    charges = charges,
+                    paidAmount = paidTotals[invoiceId] ?: 0.0,
+                    lastPaymentDate = paymentDates[invoiceId]
+                )
+            )
+        }
+
+        return BillsData(
+            residentName = residentName,
+            property = property,
+            invoices = invoices.sortedByDescending {
+                it.generatedDate
+            }
+        )
+    }
+
+    private fun readCharges(invoiceObject: JSONObject): List<Charge> {
+        val items = invoiceObject.optJSONArray("items") ?: JSONArray()
+        val charges = mutableListOf<Charge>()
+
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+
+            val serviceType = item.optString(
+                "service_type",
+                "Municipal service"
+            ).lowercase(Locale.ROOT)
+
+            val chargeName = when (serviceType) {
+                "water" -> "Water"
+                "electricity" -> "Electricity"
+                "sewage" -> "Sanitation"
+                "waste" -> "Waste removal"
+                "rate" -> "Property rates"
+                else -> serviceType.replaceFirstChar {
+                    it.uppercase(Locale.ROOT)
                 }
             }
 
-        selectedPropertyIndex = 0
-        propertySpinner?.setSelection(0, false)
+            charges.add(
+                Charge(
+                    name = chargeName,
+                    amount = item.optDouble("amount", 0.0)
+                )
+            )
+        }
 
-        renderInvoices()
-
-        return view
+        return charges
     }
 
-    private fun renderInvoices() {
-        val container = invoiceContainer ?: return
-        val property = properties[selectedPropertyIndex]
+    private fun checkResponse(
+        response: ApiResponse,
+        action: String
+    ) {
+        if (response.statusCode !in 200..299) {
+            val detail = try {
+                JSONObject(response.body).optString("detail", "")
+            } catch (exception: Exception) {
+                response.body
+            }
 
-        container.removeAllViews()
+            val message = when (response.statusCode) {
+                -1 -> "Network request failed."
+                401 -> "Please sign in again."
+                403 -> "Your account does not have permission to access this information."
+                404 -> "No matching account or record was found."
+                else -> detail.ifBlank {
+                    "Server response: ${response.statusCode}"
+                }
+            }
 
-        val unpaidInvoices = property.invoices.filter {
-            it.status == InvoiceStatus.UNPAID
+            throw IllegalStateException("$action. $message")
         }
+    }
+
+    private fun displayBills(
+        root: View,
+        data: BillsData
+    ) {
+        residentNameText?.text = data.residentName
+
+        invoiceContainer?.removeAllViews()
+
+        val property = data.property
+
+        if (property == null) {
+            propertyAddressText?.text =
+                "No property is linked to this account."
+
+            outstandingBalanceText?.text = formatMoney(0.0)
+            invoiceSummaryText?.text = "No billing records available"
+
+
+
+            pageMessageText?.visibility = View.VISIBLE
+            retryBillsButton?.visibility = View.GONE
+            return
+        }
+
+        selectedPropertyAddress = property.address
+        propertyAddressText?.text = property.address
+
+        val unpaidInvoices = data.invoices.filter { !it.isPaid }
 
         val outstandingTotal = unpaidInvoices.sumOf {
-            it.total
+            it.outstanding
         }
 
-        val paidCount = property.invoices.count {
-            it.status == InvoiceStatus.PAID
-        }
+        val paidCount = data.invoices.count { it.isPaid }
 
         outstandingBalanceText?.text =
             formatMoney(outstandingTotal)
 
         invoiceSummaryText?.text =
-            "${property.invoices.size} invoices • " +
+            "${data.invoices.size} invoices • " +
                     "$paidCount paid • " +
                     "${unpaidInvoices.size} outstanding"
 
-        property.invoices.forEachIndexed { index, invoice ->
-            val invoiceCard = createInvoiceCard(
-                invoice = invoice,
-                expandedInitially = index == 0
-            )
+        if (data.invoices.isEmpty()) {
+            pageMessageText?.text =
+                "No invoices have been found for this property yet."
 
-            container.addView(invoiceCard)
+            pageMessageText?.visibility = View.VISIBLE
+            retryBillsButton?.visibility = View.GONE
+            return
+        }
+
+        pageMessageText?.visibility = View.GONE
+        retryBillsButton?.visibility = View.GONE
+
+        data.invoices.forEachIndexed { index, invoice ->
+            invoiceContainer?.addView(
+                createInvoiceCard(
+                    invoice = invoice,
+                    expandedInitially = index == 0
+                )
+            )
+        }
+    }
+
+    private fun showError(root: View, message: String) {
+        pageMessageText?.text = message
+        pageMessageText?.visibility = View.VISIBLE
+        retryBillsButton?.visibility = View.VISIBLE
+
+        if (residentNameText?.text.isNullOrBlank()) {
+            residentNameText?.text = "Resident"
         }
     }
 
@@ -297,7 +480,6 @@ class BillsFragment : Fragment() {
         invoice: Invoice,
         expandedInitially: Boolean
     ): View {
-
         val context = requireContext()
 
         val card = MaterialCardView(context).apply {
@@ -317,12 +499,7 @@ class BillsFragment : Fragment() {
 
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(
-                dp(16),
-                dp(16),
-                dp(16),
-                dp(16)
-            )
+            setPadding(dp(16), dp(16), dp(16), dp(16))
         }
 
         card.addView(content)
@@ -332,31 +509,40 @@ class BillsFragment : Fragment() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val monthColumn = LinearLayout(context).apply {
+        val titleColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        val monthText = makeText(
-            text = invoice.month,
+        val titleText = makeText(
+            text = "Invoice #${invoice.id}",
             size = 17f,
             color = Color.parseColor("#23366F"),
             bold = true
         )
 
+        val dateText = makeText(
+            text = "Generated: ${formatDate(invoice.generatedDate)}",
+            size = 13f,
+            color = Color.parseColor("#4D566B")
+        )
+
+        dateText.setPadding(0, dp(5), 0, 0)
+
         val totalText = makeText(
-            text = "Total: ${formatMoney(invoice.total)}",
-            size = 15f,
+            text = "Invoice total: ${formatMoney(invoice.amount)}",
+            size = 14f,
             color = Color.parseColor("#263238"),
             bold = true
         )
 
         totalText.setPadding(0, dp(5), 0, 0)
 
-        monthColumn.addView(monthText)
-        monthColumn.addView(totalText)
+        titleColumn.addView(titleText)
+        titleColumn.addView(dateText)
+        titleColumn.addView(totalText)
 
         header.addView(
-            monthColumn,
+            titleColumn,
             LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -364,15 +550,13 @@ class BillsFragment : Fragment() {
             )
         )
 
-        val isUnpaid = invoice.status == InvoiceStatus.UNPAID
-
         val statusText = makeText(
-            text = if (isUnpaid) "Unpaid" else "Paid",
+            text = if (invoice.isPaid) "Paid" else "Unpaid",
             size = 12f,
-            color = if (isUnpaid) {
-                Color.parseColor("#9C3D32")
-            } else {
+            color = if (invoice.isPaid) {
                 Color.parseColor("#216E45")
+            } else {
+                Color.parseColor("#9C3D32")
             },
             bold = true
         )
@@ -382,20 +566,15 @@ class BillsFragment : Fragment() {
             cornerRadius = dp(20).toFloat()
 
             setColor(
-                if (isUnpaid) {
-                    Color.parseColor("#FCE8E6")
-                } else {
+                if (invoice.isPaid) {
                     Color.parseColor("#E1F3E7")
+                } else {
+                    Color.parseColor("#FCE8E6")
                 }
             )
         }
 
-        statusText.setPadding(
-            dp(10),
-            dp(6),
-            dp(10),
-            dp(6)
-        )
+        statusText.setPadding(dp(10), dp(6), dp(10), dp(6))
 
         header.addView(
             statusText,
@@ -409,7 +588,7 @@ class BillsFragment : Fragment() {
 
         val arrowText = makeText(
             text = if (expandedInitially) "⌃" else "⌄",
-            size = 25f,
+            size = 24f,
             color = Color.parseColor("#23366F"),
             bold = true
         )
@@ -419,11 +598,9 @@ class BillsFragment : Fragment() {
         header.addView(
             arrowText,
             LinearLayout.LayoutParams(
-                dp(30),
+                dp(28),
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = dp(4)
-            }
+            )
         )
 
         content.addView(header)
@@ -452,127 +629,115 @@ class BillsFragment : Fragment() {
             }
         )
 
-        val breakdownTitle = makeText(
-            text = "Charge breakdown",
-            size = 15f,
-            color = Color.parseColor("#23366F"),
-            bold = true
+        details.addView(
+            makeText(
+                text = "Charge breakdown",
+                size = 15f,
+                color = Color.parseColor("#23366F"),
+                bold = true
+            )
         )
 
-        details.addView(breakdownTitle)
-
-        invoice.charges.forEach { charge ->
-            val chargeRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-
-            val chargeName = makeText(
-                text = charge.name,
-                size = 14f,
+        if (invoice.charges.isEmpty()) {
+            val noChargesText = makeText(
+                text = "No itemised charge details were returned for this invoice.",
+                size = 13f,
                 color = Color.parseColor("#4D566B")
             )
 
-            val chargeAmount = makeText(
-                text = formatMoney(charge.amount),
-                size = 14f,
-                color = Color.parseColor("#263238"),
-                bold = true
-            )
+            noChargesText.setPadding(0, dp(10), 0, 0)
+            details.addView(noChargesText)
 
-            chargeAmount.gravity = Gravity.END
+        } else {
+            invoice.charges.forEach { charge ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
 
-            chargeRow.addView(
-                chargeName,
-                LinearLayout.LayoutParams(
-                    0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    1f
+                row.addView(
+                    makeText(
+                        text = charge.name,
+                        size = 14f,
+                        color = Color.parseColor("#4D566B")
+                    ),
+                    LinearLayout.LayoutParams(
+                        0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        1f
+                    )
                 )
-            )
 
-            chargeRow.addView(chargeAmount)
+                val amountText = makeText(
+                    text = formatMoney(charge.amount),
+                    size = 14f,
+                    color = Color.parseColor("#263238"),
+                    bold = true
+                )
 
+                amountText.gravity = Gravity.END
+                row.addView(amountText)
+
+                details.addView(
+                    row,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = dp(12)
+                    }
+                )
+            }
+        }
+
+        details.addView(
+            makeText(
+                text = "Invoice total: ${formatMoney(invoice.amount)}",
+                size = 15f,
+                color = Color.parseColor("#23366F"),
+                bold = true
+            ).apply {
+                setPadding(0, dp(18), 0, dp(4))
+            }
+        )
+
+        if (!invoice.isPaid) {
             details.addView(
-                chargeRow,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
+                makeText(
+                    text = "Remaining balance: ${formatMoney(invoice.outstanding)}",
+                    size = 15f,
+                    color = Color.parseColor("#9C3D32"),
+                    bold = true
                 ).apply {
-                    topMargin = dp(12)
+                    setPadding(0, dp(6), 0, 0)
                 }
             )
         }
 
-        val totalRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val invoiceDateLabel = if (invoice.isPaid) {
+            val paidDate = invoice.lastPaymentDate
 
-        val totalLabel = makeText(
-            text = "Total due",
-            size = 15f,
-            color = Color.parseColor("#23366F"),
-            bold = true
-        )
-
-        val totalAmount = makeText(
-            text = formatMoney(invoice.total),
-            size = 17f,
-            color = Color.parseColor("#23366F"),
-            bold = true
-        )
-
-        totalAmount.gravity = Gravity.END
-
-        totalRow.addView(
-            totalLabel,
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
-        )
-
-        totalRow.addView(totalAmount)
-
-        details.addView(
-            totalRow,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(18)
-            }
-        )
-
-        val dateText = if (isUnpaid) {
-            "Payment due: ${invoice.dueDate}"
-        } else {
-            val paymentDate =
-                invoice.paymentDate ?: "Payment recorded"
-
-            "Paid on: $paymentDate"
-        }
-
-        val dateView = makeText(
-            text = dateText,
-            size = 13f,
-            color = if (isUnpaid) {
-                Color.parseColor("#9C3D32")
+            if (!paidDate.isNullOrBlank()) {
+                "Last payment recorded: ${formatDate(paidDate)}"
             } else {
-                Color.parseColor("#216E45")
-            },
-            bold = true
-        )
+                "This invoice is marked as paid."
+            }
+        } else {
+            "Payment due: ${formatDate(invoice.dueDate)}"
+        }
 
         details.addView(
-            dateView,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+            makeText(
+                text = invoiceDateLabel,
+                size = 13f,
+                color = if (invoice.isPaid) {
+                    Color.parseColor("#216E45")
+                } else {
+                    Color.parseColor("#9C3D32")
+                },
+                bold = true
             ).apply {
-                topMargin = dp(12)
+                setPadding(0, dp(12), 0, 0)
             }
         )
 
@@ -582,18 +747,18 @@ class BillsFragment : Fragment() {
         }
 
         val payButton = makeButton(
-            text = if (isUnpaid) "Pay Now" else "Paid",
-            backgroundColor = if (isUnpaid) {
-                Color.parseColor("#23366F")
-            } else {
+            text = if (invoice.isPaid) "Paid" else "Pay Now",
+            backgroundColor = if (invoice.isPaid) {
                 Color.parseColor("#E1F3E7")
-            },
-            textColor = if (isUnpaid) {
-                Color.WHITE
             } else {
-                Color.parseColor("#216E45")
+                Color.parseColor("#23366F")
             },
-            enabled = isUnpaid
+            textColor = if (invoice.isPaid) {
+                Color.parseColor("#216E45")
+            } else {
+                Color.WHITE
+            },
+            enabled = !invoice.isPaid
         )
 
         val queryButton = makeButton(
@@ -604,22 +769,14 @@ class BillsFragment : Fragment() {
 
         actionRow.addView(
             payButton,
-            LinearLayout.LayoutParams(
-                0,
-                dp(48),
-                1f
-            ).apply {
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                 marginEnd = dp(6)
             }
         )
 
         actionRow.addView(
             queryButton,
-            LinearLayout.LayoutParams(
-                0,
-                dp(48),
-                1f
-            ).apply {
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                 marginStart = dp(6)
             }
         )
@@ -651,8 +808,7 @@ class BillsFragment : Fragment() {
         )
 
         header.setOnClickListener {
-            val currentlyVisible =
-                details.visibility == View.VISIBLE
+            val currentlyVisible = details.visibility == View.VISIBLE
 
             details.visibility = if (currentlyVisible) {
                 View.GONE
@@ -660,31 +816,30 @@ class BillsFragment : Fragment() {
                 View.VISIBLE
             }
 
-            arrowText.text = if (currentlyVisible) {
-                "⌄"
-            } else {
-                "⌃"
-            }
+            arrowText.text = if (currentlyVisible) "⌄" else "⌃"
         }
 
         payButton.setOnClickListener {
-            Toast.makeText(
-                requireContext(),
-                "The payment screen still needs to be connected.",
-                Toast.LENGTH_SHORT
-            ).show()
+            parentFragmentManager.beginTransaction()
+                .replace(
+                    R.id.container,
+                    PaymentFragment.newInstanceForInvoice(invoice.id)
+                )
+                .addToBackStack(null)
+                .commit()
         }
 
         queryButton.setOnClickListener {
-            Toast.makeText(
-                requireContext(),
-                "Connect this button to your Query screen.",
-                Toast.LENGTH_SHORT
-            ).show()
+            parentFragmentManager.beginTransaction()
+                .replace(R.id.container, QueryFragment())
+                .addToBackStack(null)
+                .commit()
         }
 
         downloadButton.setOnClickListener {
-            requestInvoicePdf(invoice)
+            pendingPdfInvoice = invoice
+            pendingPdfAddress = selectedPropertyAddress
+            pdfCreator.launch("Invoice_${invoice.id}.pdf")
         }
 
         content.addView(details)
@@ -692,25 +847,10 @@ class BillsFragment : Fragment() {
         return card
     }
 
-    private fun requestInvoicePdf(invoice: Invoice) {
-        pendingPdfInvoice = invoice
-        pendingPdfPropertyName =
-            properties[selectedPropertyIndex].label
-
-        val safeMonth = invoice.month.replace(
-            Regex("[^A-Za-z0-9_-]"),
-            "_"
-        )
-
-        val fileName = "${safeMonth}_invoice.pdf"
-
-        pdfCreator.launch(fileName)
-    }
-
     private fun createInvoicePdf(
         uri: Uri,
         invoice: Invoice,
-        propertyName: String
+        propertyAddress: String
     ) {
         val document = PdfDocument()
 
@@ -727,15 +867,6 @@ class BillsFragment : Fragment() {
             val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#23366F")
                 textSize = 22f
-                typeface = Typeface.create(
-                    Typeface.DEFAULT,
-                    Typeface.BOLD
-                )
-            }
-
-            val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#526AA8")
-                textSize = 16f
                 typeface = Typeface.create(
                     Typeface.DEFAULT,
                     Typeface.BOLD
@@ -769,66 +900,72 @@ class BillsFragment : Fragment() {
             )
 
             canvas.drawText(
-                "Municipal Invoice",
+                "Municipal Invoice #${invoice.id}",
                 40f,
                 100f,
-                subtitlePaint
+                boldPaint
             )
 
             canvas.drawText(
-                "Property: $propertyName",
+                "Property: $propertyAddress",
                 40f,
-                145f,
+                140f,
                 normalPaint
             )
 
             canvas.drawText(
-                "Billing month: ${invoice.month}",
+                "Generated: ${formatDate(invoice.generatedDate)}",
                 40f,
-                173f,
+                168f,
+                normalPaint
+            )
+
+            canvas.drawText(
+                "Due date: ${formatDate(invoice.dueDate)}",
+                40f,
+                196f,
                 normalPaint
             )
 
             canvas.drawLine(
                 40f,
-                197f,
+                218f,
                 555f,
-                197f,
+                218f,
                 linePaint
             )
 
-            canvas.drawText(
-                "Description",
-                40f,
-                228f,
-                boldPaint
-            )
+            canvas.drawText("Description", 40f, 250f, boldPaint)
+            canvas.drawText("Amount", 445f, 250f, boldPaint)
 
-            canvas.drawText(
-                "Amount",
-                445f,
-                228f,
-                boldPaint
-            )
+            var yPosition = 285f
 
-            var yPosition = 265f
-
-            invoice.charges.forEach { charge ->
+            if (invoice.charges.isEmpty()) {
                 canvas.drawText(
-                    charge.name,
+                    "No itemised charges available.",
                     40f,
                     yPosition,
                     normalPaint
                 )
-
-                canvas.drawText(
-                    formatMoney(charge.amount),
-                    445f,
-                    yPosition,
-                    normalPaint
-                )
-
                 yPosition += 36f
+            } else {
+                invoice.charges.forEach { charge ->
+                    canvas.drawText(
+                        charge.name,
+                        40f,
+                        yPosition,
+                        normalPaint
+                    )
+
+                    canvas.drawText(
+                        formatMoney(charge.amount),
+                        445f,
+                        yPosition,
+                        normalPaint
+                    )
+
+                    yPosition += 32f
+                }
             }
 
             canvas.drawLine(
@@ -839,33 +976,26 @@ class BillsFragment : Fragment() {
                 linePaint
             )
 
-            yPosition += 36f
+            yPosition += 35f
 
             canvas.drawText(
-                "TOTAL",
+                "Invoice total",
                 40f,
                 yPosition,
                 boldPaint
             )
 
             canvas.drawText(
-                formatMoney(invoice.total),
+                formatMoney(invoice.amount),
                 445f,
                 yPosition,
                 boldPaint
             )
 
-            yPosition += 45f
-
-            val statusLabel =
-                if (invoice.status == InvoiceStatus.PAID) {
-                    "PAID"
-                } else {
-                    "UNPAID"
-                }
+            yPosition += 32f
 
             canvas.drawText(
-                "Status: $statusLabel",
+                "Remaining balance: ${formatMoney(invoice.outstanding)}",
                 40f,
                 yPosition,
                 normalPaint
@@ -873,18 +1003,8 @@ class BillsFragment : Fragment() {
 
             yPosition += 28f
 
-            val paymentInformation =
-                if (invoice.status == InvoiceStatus.PAID) {
-                    val paymentDate =
-                        invoice.paymentDate ?: "Payment recorded"
-
-                    "Payment date: $paymentDate"
-                } else {
-                    "Payment due: ${invoice.dueDate}"
-                }
-
             canvas.drawText(
-                paymentInformation,
+                "Status: ${if (invoice.isPaid) "Paid" else "Unpaid"}",
                 40f,
                 yPosition,
                 normalPaint
@@ -952,12 +1072,31 @@ class BillsFragment : Fragment() {
         }
     }
 
-    private fun formatMoney(amount: Int): String {
-        return "R" + String.format(
+    private fun formatMoney(amount: Double): String {
+        return String.format(
             Locale.US,
-            "%,.2f",
-            amount.toDouble()
+            "R%,.2f",
+            amount
         )
+    }
+
+    private fun formatDate(value: String): String {
+        if (value.isBlank() || value == "null") {
+            return "Not available"
+        }
+
+        return try {
+            val date = LocalDate.parse(value.take(10))
+
+            date.format(
+                DateTimeFormatter.ofPattern(
+                    "d MMMM yyyy",
+                    Locale.ENGLISH
+                )
+            )
+        } catch (exception: Exception) {
+            value
+        }
     }
 
     private fun dp(value: Int): Int {
@@ -967,26 +1106,13 @@ class BillsFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        propertySpinner = null
+        billsRoot = null
+        residentNameText = null
+        propertyAddressText = null
         outstandingBalanceText = null
         invoiceSummaryText = null
+        pageMessageText = null
+        retryBillsButton = null
         invoiceContainer = null
 
-        super.onDestroyView()
-    }
-
-    companion object {
-        @JvmStatic
-        fun newInstance(
-            param1: String,
-            param2: String
-        ): BillsFragment {
-            return BillsFragment().apply {
-                arguments = Bundle().apply {
-                    putString("param1", param1)
-                    putString("param2", param2)
-                }
-            }
-        }
-    }
-}
+        super.onDestroyView()}}

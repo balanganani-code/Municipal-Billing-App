@@ -1,4 +1,3 @@
-
 package com.example.mobiles
 
 import android.graphics.Typeface
@@ -17,146 +16,142 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import org.json.JSONObject
 import java.util.Locale
 
 class QueryFragment : Fragment() {
 
     private var selectedFileName: String? = null
+private lateinit var fileNameTextView: TextView
+private lateinit var queryContainer: LinearLayout
+companion object{ private const val MAX_FILE_SIZE_BYTES = 2L * 1024L * 1024L}
+    private val filePicker = registerForActivityResult( ActivityResultContracts.OpenDocument()) { uri: Uri?->
 
-    private lateinit var fileNameTextView: TextView
-    private lateinit var queryContainer: LinearLayout
-
-    companion object {
-        private const val MAX_FILE_SIZE_BYTES = 2L * 1024L * 1024L
-    }
-
-    private val filePicker =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-
-            if (uri != null) {
-                handleSelectedFile(uri)
-            }
-        }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        return inflater.inflate(
-            R.layout.fragment_query,
-            container,
-            false
-        )
-    }
+  if(uri!=null){handleSelectedFile(uri) }}
+  override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+return inflater.inflate(R.layout.fragment_query, container, false)}
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        val categorySpinner = view.findViewById<Spinner>(R.id.category_spinner)
 
-        val categorySpinner =
-            view.findViewById<Spinner>(R.id.category_spinner)
+        val issueDescriptionInput = view.findViewById<EditText>(R.id.issue_description)
+val contactSpinner=view.findViewById<Spinner>(R.id.spinner_contact)
+        val uploadButton =view.findViewById<Button>(R.id.upload)
+        fileNameTextView = view.findViewById(R.id.file_name)
+        val submitButton = view.findViewById<Button>(R.id.submit_btn)
+        queryContainer = view.findViewById(R.id.query_container)
+        queryContainer.removeAllViews()
+        val token = ResidentSession.accessToken
+        if (token.isNullOrBlank()) { showQueryMessage("Please sign in to submit a query.")} else{loadQueries(token)}
 
-        val issueDescriptionInput =
-            view.findViewById<EditText>(R.id.issue_description)
+        uploadButton.setOnClickListener {filePicker.launch(arrayOf("application/pdf", "image/png", "image/jpeg"))}
 
-        val contactSpinner =
-            view.findViewById<Spinner>(R.id.spinner_contact)
+        submitButton.setOnClickListener {
+            val category = categorySpinner.selectedItem.toString()?.trim().orEmpty()
+            val description = issueDescriptionInput.text.toString()?.trim().orEmpty()
+            val contactMethod = contactSpinner.selectedItem.toString()?.trim().orEmpty()
+            if (category.isBlank()) {Toast.makeText(requireContext(), "Please select a category.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener}
+            if(description.isBlank()){ issueDescriptionInput.error="Please enter a description."
+               issueDescriptionInput.requestFocus()}
+            if(contactMethod.isBlank()){Toast.makeText(requireContext(), "Please select a contact method.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener}
+            val accessToken = ResidentSession.accessToken
+            if (accessToken.isNullOrBlank()) {Toast.makeText(requireContext(), "Please sign in again.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener }
+            val jsonBody = JSONObject() .put("category", category).put("description", description).put("contact_method", contactMethod)
+            .toString()
+val attachmentWasSelected=!selectedFileName.isNullOrBlank()
+            submitButton.isEnabled = false
+            Thread{ val result = ResidentApi.post( path="/api/me/queries", token=accessToken, jsonBody=jsonBody)
+                activity?.runOnUiThread { if (!isAdded) {return@runOnUiThread}
 
-        val uploadButton =
-            view.findViewById<Button>(R.id.upload)
+                    submitButton.isEnabled = true
+                    if (result.statusCode in 200..299) {
+                        issueDescriptionInput.text.clear()
+                        selectedFileName = null
+                        fileNameTextView.text = "No file chosen"
+                        loadQueries(accessToken)
+                        val message = if (attachmentWasSelected) {
+                            "Query submitted.The current API" +
+                                    "does not upload the selected file" + "or save contact preferences"
+                        } else {
+                            "Query submitted.The current API" + " does not save contact preferences."
+                        }
+                        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(
+                            requireContext(),
+                            "submission failed " +
+                                    "(${result.statusCode}): " +
+                                    apiErrorText(result),
+                            Toast.LENGTH_LONG
+                        ).show()}}
 
-        fileNameTextView =
-            view.findViewById(R.id.file_name)
+            }.start()}}
 
-        val submitButton =
-            view.findViewById<Button>(R.id.submit_btn)
+    private fun loadQueries(accessToken: String) {
 
-        queryContainer =
-            view.findViewById(R.id.query_container)
+        Thread { val result = ResidentApi.get(
+                path = "/api/me/queries",
+                token = accessToken)
+            activity?.runOnUiThread {
+                if (!isAdded) { return@runOnUiThread }
+                if (result.statusCode !in 200..299) { Toast.makeText(
+                        requireContext(),
+                        "Could not load queries " +
+                                "(${result.statusCode}): " +
+                                apiErrorText(result),
+                        Toast.LENGTH_LONG).show()
+                    return@runOnUiThread }
+                val queries = try {
+                    JSONObject(result.body)
+                        .optJSONArray("queries") } catch (exception: Exception) { null }
+                if (queries == null) { Toast.makeText(
+                        requireContext(),
+                        "The server response did not contain " +
+                                "the expected queries list.",
+                        Toast.LENGTH_LONG).show()
+                    return@runOnUiThread }
+
+                queryContainer.removeAllViews()
+                if (queries.length() == 0) {showQueryMessage("You have not submitted any queries yet.")
+                    return@runOnUiThread}
+                for (i in 0 until queries.length()) {
+                    val item = queries.optJSONObject(i) ?: continue
+                    val queryId = item.optString("query_id", "")
+                    val reference = if (queryId.isNotBlank()) { "Q-$queryId" } else { "Saved query" }
+                    val category = item.optString("category","Query")
+                    val description = item.optString("description", "")
+                    val status = item.optString("status", "Open")
+                    addQueryCard(reference = reference, category = category, issueDescription = description, status = status) } } }.start() }
+
+    private fun showQueryMessage(message: String) {
 
         queryContainer.removeAllViews()
 
-        addQueryCard(
-            reference = "Q-001",
-            category = "Incorrect Bill",
-            issueDescription = "My bill appears higher than expected",
-            contactMethod = "Email",
-            attachmentName = null,
-            status = "Pending"
-        )
+        val messageView = TextView(requireContext()).apply {
 
-        uploadButton.setOnClickListener {
-            filePicker.launch(
-                arrayOf(
-                    "application/pdf",
-                    "image/png",
-                    "image/jpeg"
+            text = message
+            textSize = 14f
+
+            setTextColor(
+                ContextCompat.getColor(
+                    requireContext(),
+                    R.color.description_text
                 )
             )
-        }
 
-        submitButton.setOnClickListener {
-
-            val category =
-                categorySpinner.selectedItem?.toString()?.trim().orEmpty()
-
-            val description =
-                issueDescriptionInput.text.toString().trim()
-
-            val contactMethod =
-                contactSpinner.selectedItem?.toString()?.trim().orEmpty()
-
-            if (category.isEmpty()) {
-                Toast.makeText(
-                    requireContext(),
-                    "Please select a category",
-                    Toast.LENGTH_SHORT
-                ).show()
-
-                return@setOnClickListener
-            }
-
-            if (description.isEmpty()) {
-                issueDescriptionInput.error =
-                    "Please enter a description"
-
-                issueDescriptionInput.requestFocus()
-                return@setOnClickListener
-            }
-
-            if (contactMethod.isEmpty()) {
-                Toast.makeText(
-                    requireContext(),
-                    "Please select a contact method",
-                    Toast.LENGTH_SHORT
-                ).show()
-
-                return@setOnClickListener
-            }
-
-            val reference =
-                "Q-" + System.currentTimeMillis().toString().takeLast(7)
-
-            addQueryCard(
-                reference = reference,
-                category = category,
-                issueDescription = description,
-                contactMethod = contactMethod,
-                attachmentName = selectedFileName,
-                status = "Pending"
+            setPadding(
+                dpToPx(12),
+                dpToPx(12),
+                dpToPx(12),
+                dpToPx(12)
             )
-
-            issueDescriptionInput.text.clear()
-
-            selectedFileName = null
-            fileNameTextView.text = "No file chosen"
-
-            Toast.makeText(
-                requireContext(),
-                "Query submitted successfully",
-                Toast.LENGTH_SHORT
-            ).show()
         }
+
+        queryContainer.addView(messageView)
     }
 
     private fun handleSelectedFile(uri: Uri) {
@@ -189,9 +184,10 @@ class QueryFragment : Fragment() {
             mimeType !in allowedTypes &&
             extension !in allowedExtensions
         ) {
+
             Toast.makeText(
                 requireContext(),
-                "Please choose a PDF, PNG or JPEG file",
+                "Please choose a PDF, PNG or JPEG file.",
                 Toast.LENGTH_SHORT
             ).show()
 
@@ -201,9 +197,11 @@ class QueryFragment : Fragment() {
         val fileSize = getFileSize(uri)
 
         if (fileSize == null) {
+
             Toast.makeText(
                 requireContext(),
-                "Could not verify the file size. Please choose another file.",
+                "Could not verify the file size. " +
+                        "Please choose another file.",
                 Toast.LENGTH_LONG
             ).show()
 
@@ -211,9 +209,10 @@ class QueryFragment : Fragment() {
         }
 
         if (fileSize > MAX_FILE_SIZE_BYTES) {
+
             Toast.makeText(
                 requireContext(),
-                "The file must not exceed 2 MB",
+                "The file must not exceed 2 MB.",
                 Toast.LENGTH_SHORT
             ).show()
 
@@ -225,8 +224,8 @@ class QueryFragment : Fragment() {
 
         Toast.makeText(
             requireContext(),
-            "File selected successfully",
-            Toast.LENGTH_SHORT
+            "File selected. The current API cannot upload it.",
+            Toast.LENGTH_LONG
         ).show()
     }
 
@@ -243,8 +242,10 @@ class QueryFragment : Fragment() {
         )?.use { cursor ->
 
             if (cursor.moveToFirst()) {
-                val nameIndex =
-                    cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+
+                val nameIndex = cursor.getColumnIndex(
+                    OpenableColumns.DISPLAY_NAME
+                )
 
                 if (nameIndex >= 0) {
                     fileName = cursor.getString(nameIndex)
@@ -270,10 +271,15 @@ class QueryFragment : Fragment() {
         )?.use { cursor ->
 
             if (cursor.moveToFirst()) {
-                val sizeIndex =
-                    cursor.getColumnIndex(OpenableColumns.SIZE)
 
-                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                val sizeIndex = cursor.getColumnIndex(
+                    OpenableColumns.SIZE
+                )
+
+                if (
+                    sizeIndex >= 0 &&
+                    !cursor.isNull(sizeIndex)
+                ) {
                     return cursor.getLong(sizeIndex)
                 }
             }
@@ -290,21 +296,20 @@ class QueryFragment : Fragment() {
         reference: String,
         category: String,
         issueDescription: String,
-        contactMethod: String,
-        attachmentName: String?,
         status: String
     ) {
 
         if (queryContainer.childCount > 0) {
 
-            val divider = View(requireContext())
+            val divider = View(requireContext()).apply {
 
-            divider.setBackgroundColor(
-                ContextCompat.getColor(
-                    requireContext(),
-                    R.color.description_text
+                setBackgroundColor(
+                    ContextCompat.getColor(
+                        requireContext(),
+                        R.color.description_text
+                    )
                 )
-            )
+            }
 
             val dividerParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -318,10 +323,14 @@ class QueryFragment : Fragment() {
                 dpToPx(8)
             )
 
-            queryContainer.addView(divider, dividerParams)
+            queryContainer.addView(
+                divider,
+                dividerParams
+            )
         }
 
         val queryEntry = LinearLayout(requireContext()).apply {
+
             orientation = LinearLayout.VERTICAL
 
             setPadding(
@@ -338,49 +347,33 @@ class QueryFragment : Fragment() {
         }
 
         addQueryText(
-            queryEntry,
-            category,
-            18f,
-            R.color.blue,
-            true
+            parent = queryEntry,
+            text = category,
+            size = 18f,
+            colorResource = R.color.navy_blue,
+            bold = true
         )
 
         addQueryText(
-            queryEntry,
-            "Reference: $reference",
-            15f,
-            R.color.description_text
+            parent = queryEntry,
+            text = "Reference: $reference",
+            size = 15f,
+            colorResource = R.color.description_text
         )
 
         addQueryText(
-            queryEntry,
-            "Status: $status",
-            15f,
-            R.color.description_text
+            parent = queryEntry,
+            text = "Status: $status",
+            size = 15f,
+            colorResource = R.color.description_text
         )
 
         addQueryText(
-            queryEntry,
-            "Issue: $issueDescription",
-            15f,
-            R.color.description_text
+            parent = queryEntry,
+            text = "Issue: $issueDescription",
+            size = 15f,
+            colorResource = R.color.description_text
         )
-
-        addQueryText(
-            queryEntry,
-            "Preferred contact: $contactMethod",
-            14f,
-            R.color.description_text
-        )
-
-        if (!attachmentName.isNullOrBlank()) {
-            addQueryText(
-                queryEntry,
-                "Attachment: $attachmentName",
-                14f,
-                R.color.description_text
-            )
-        }
 
         queryContainer.addView(queryEntry)
     }
@@ -406,7 +399,10 @@ class QueryFragment : Fragment() {
             )
 
             if (bold) {
-                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTypeface(
+                    Typeface.DEFAULT,
+                    Typeface.BOLD
+                )
             }
 
             layoutParams = LinearLayout.LayoutParams(
@@ -414,17 +410,48 @@ class QueryFragment : Fragment() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
 
-            if (bold) {
-                setPadding(0, 0, 0, dpToPx(4))
+
+           if (bold) {
+                setPadding(
+                    0,
+                                        0,
+0,
+                    dpToPx(4)
+                )
             } else {
-                setPadding(0, dpToPx(2), 0, dpToPx(2))
+                setPadding(
+                    0,
+                    dpToPx(2),
+                    0,
+                    dpToPx(2)
+                )
             }
         }
 
         parent.addView(textView)
     }
 
-    private fun dpToPx(dp: Int): Int {
-        return (dp * resources.displayMetrics.density).toInt()
+    private fun apiErrorText(result: ApiResponse): String {
+
+        return try {
+
+            JSONObject(result.body)
+                .optString("detail")
+                .ifBlank {
+                    result.body
+                }
+
+        } catch (exception: Exception) {
+
+            result.body.ifBlank {
+                "No additional error details."
+            }
+        }
     }
-}
+
+    private fun dpToPx(dp: Int): Int {
+
+        return (
+                dp * resources.displayMetrics.density
+                ).toInt()
+    } }

@@ -25,7 +25,8 @@
             android:src="@drawable/outline_arrow_back_ios_24"
             android:clickable="true"
             android:focusable="true"
-            app:tint="@color/blue" />
+            app:tint="@color/blue"
+            />
 
     </Toolbar>
     <LinearLayout
@@ -50,7 +51,7 @@
             android:text="Account"
             android:textColor="@color/blue"
             android:textSize="30sp"
-android:layout_marginStart="8dp"
+            android:layout_marginStart="8dp"
             android:textStyle="bold" />
 
     </LinearLayout>
@@ -140,44 +141,8 @@ android:layout_marginStart="8dp"
         android:paddingVertical="10dp"
         android:textSize="20sp"
         app:cornerRadius="10dp"/>
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:layout_margin="10dp">
 
-        <View
-            android:layout_height="2dp"
-            android:layout_width="60dp"
-            android:layout_marginStart="5dp"
-            android:background="@color/navy_blue"/>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Or SignUp with"/>
-
-        <View
-            android:layout_height="2dp"
-            android:layout_width="60dp"
-            android:layout_marginEnd="5dp"
-            android:background="@color/navy_blue"/>
-
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="10dp"
-        android:gravity="center">
-
-        <ImageView
-            android:layout_width="50dp"
-            android:layout_height="50dp"
-            android:src="@drawable/outline_google_home_devices_24"/>
-
-    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/signup_page"
@@ -208,4 +173,5 @@ android:layout_marginStart="8dp"
 
 
 
-    </LinearLayout>
+</LinearLayout>
+

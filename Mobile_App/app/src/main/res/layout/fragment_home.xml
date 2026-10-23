@@ -29,7 +29,7 @@
         android:id="@+id/greetingCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Good Morning,Tendani"
+        android:text="Loading account.."
         android:textSize="25sp"
         android:textColor="@color/navy_blue"
         android:textStyle="bold"/>
@@ -80,17 +80,17 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="R2000"
+            android:text="loading..."
             android:textStyle="bold"
             android:textColor="@color/white"
             android:textSize="30sp"
             />
 
         <TextView
-            android:id="@+id/DueDate"
+            android:id="@+id/dueDate"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Due: 30 September 2026"
+            android:text="Due Date: Loading..."
             android:textColor="@color/white"
             android:textSize="14sp"
            />
@@ -147,14 +147,15 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Account number"
+                android:text="Account ID"
                 android:textSize="14sp"
                 android:textColor="@color/description_text"/>
 
             <TextView
+                android:id="@+id/accountIdValue"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="ACC-0049821"
+                android:text="Loading.."
                 android:textColor="@color/navy_blue"
                 android:textSize="18sp"
                 android:textStyle="bold"/>
@@ -168,6 +169,7 @@
                     android:textSize="14sp"
                     />
             <TextView
+                android:id="@+id/propertyAddressValue"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="12 Sandton Drive, Johannesburg"
@@ -206,7 +208,9 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:padding="12dp">
+
     <TextView
+        android:id="@+id/recentInvoiceLabel"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
@@ -214,13 +218,15 @@
         android:textStyle="bold"
         android:textColor="@color/blue"
         android:text="August invoice"/>
+
     <TextView
+        android:id="@+id/recentInvoiceAmount"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:textSize="12sp"
         android:textStyle="bold"
         android:textColor="@color/blue"
-        android:text="R2486,70"/>
+        android:text="Loading.."/>
 
 
 </LinearLayout>
@@ -244,14 +250,16 @@
                 android:orientation="horizontal"
                 android:padding="12dp">
                 <TextView
+                    android:id="@+id/recentPaymentLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/blue"
-                    android:text="Payment Received"/>
+                    android:text="Loading payment"/>
                 <TextView
+                    android:id="@+id/recentPaymentAmount"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textSize="12sp"
@@ -281,20 +289,22 @@
             android:orientation="horizontal"
             android:padding="12dp">
             <TextView
+                android:id="@+id/recentQueryLable"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:textColor="@color/blue"
-                android:text="Query #Q-1042"/>
+                android:text="Loading query.."/>
             <TextView
+                android:id="@+id/recentQueryStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:textColor="@color/blue"
-                android:text="Under Review"/>
+                android:text="Loading.."/>
 
 
         </LinearLayout>

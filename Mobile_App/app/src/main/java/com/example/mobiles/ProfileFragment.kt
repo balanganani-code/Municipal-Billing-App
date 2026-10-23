@@ -1,113 +1,278 @@
+
 package com.example.mobiles
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
-import androidx.fragment.app.Fragment
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.content.Intent
+import android.widget.ImageView
 import android.widget.LinearLayout
-import androidx.appcompat.app.AlertDialog
-import android.content.Context
 import android.widget.TextView
-
-private const val ARG_PARAM1 = "param1"
-private const val ARG_PARAM2 = "param2"
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.fragment.app.Fragment
+import com.microsoft.identity.client.IPublicClientApplication
+import com.microsoft.identity.client.ISingleAccountPublicClientApplication
+import com.microsoft.identity.client.PublicClientApplication
+import com.microsoft.identity.client.exception.MsalException
+import org.json.JSONObject
+import java.security.PrivateKey
 
 class ProfileFragment : Fragment() {
-    // TODO: Rename and change types of parameters
-    private var param1: String? = null
-    private var param2: String? = null
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        arguments?.let {
-            param1 = it.getString(ARG_PARAM1)
-            param2 = it.getString(ARG_PARAM2)
-        }
-    }
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
+        inflater: LayoutInflater,
+        container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        // Inflate the layout for this fragment
-        return inflater.inflate(R.layout.fragment_profile, container, false)
+    ): View { return inflater.inflate(
+            R.layout.fragment_profile,container,false)}
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) { super.onViewCreated(view, savedInstanceState)
+
+        view.findViewById<LinearLayout>(
+            R.id.account_details
+        ).setOnClickListener {
+            openPage(AccountDetailsFragment())
+        }
+
+        view.findViewById<LinearLayout>(
+            R.id.app_details
+        ).setOnClickListener {
+            openPage(AboutAppFragment())
+        }
+
+        view.findViewById<LinearLayout>(
+            R.id.help
+        ).setOnClickListener {
+            openPage(HelpSupportFragment())
+        }
+
+        view.findViewById<LinearLayout>(
+            R.id.logout
+        ).setOnClickListener {
+            confirmLogout()
+        }
+
+        loadSavedImage(view)
     }
 
-    override fun onViewCreated(
-        view:View,
-    savedInstanceState: Bundle?
-    ){ super.onViewCreated(view,savedInstanceState)
+    override fun onResume() {
+        super.onResume()
 
-
-        view.findViewById<LinearLayout>(R.id.account_details).setOnClickListener{
-openPage(AccountDetailsFragment())
+        view?.let { root ->
+            loadProfile(root)
+            loadSavedImage(root)
         }
-        view.findViewById<LinearLayout>(R.id.app_details).setOnClickListener{
-openPage(AboutAppFragment())
-        }
-            view.findViewById<LinearLayout>(R.id.help).setOnClickListener{
-openPage(HelpSupportFragment())
-            }
+    }
 
-            view.findViewById<LinearLayout>(R.id.logout).setOnClickListener{
-                AlertDialog.Builder(requireContext())
-                    .setTitle("Log out")
-                    .setMessage("Are you sure you want to log out?")
-                    .setNegativeButton("No", null)
-                    .setPositiveButton("Yes") { _, _ ->
-                        val intent = Intent(
-                            requireContext(),
-                            Login::class.java
+    private fun loadProfile(root: View) {
+
+        val nameView = root.findViewById<TextView>(R.id.profile_name)
+        val emailView = root.findViewById<TextView>(R.id.profile_email)
+        val token = ResidentSession.accessToken
+        if (token.isNullOrBlank()) { nameView.text = "Account unavailable"
+            emailView.text = "Please sign in again"
+            return }
+
+        nameView.text = "Loading profile..."
+        emailView.text = "Loading email..."
+
+        Thread{ val result = ResidentApi.get(path="/api/me", token=token)
+
+            activity?.runOnUiThread {
+
+                if (
+                    !isAdded ||
+                    this@ProfileFragment.view !== root
+                ) {
+                    return@runOnUiThread
+                }
+
+                if (result.statusCode in 200..299) {
+
+                    try {
+
+                        val profile = JSONObject(result.body)
+                        val firstName = profile.optString(
+                            "first_name", "")
+                        val lastName = profile.optString(
+                            "last_name", "")
+                        val fullName = listOf(firstName, lastName)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" ")
+
+                        nameView.text =
+                            fullName.ifBlank { "Resident" }
+
+                        emailView.text = profile.optString(
+                            "email",
+                            ""
+                        ).ifBlank {
+                            "No email available"
+                        }
+
+                    } catch (exception: Exception) {
+
+                        nameView.text = "Profile unavailable"
+                        emailView.text = "Could not read account details"
+
+                        Log.e(
+                            "ProfileFragment",
+                            "Could not read profile response",
+                            exception
                         )
-                        intent.flags =
-                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                    Intent.FLAG_ACTIVITY_CLEAR_TASK
-                        startActivity(intent)
                     }
-                    .show()
 
-        }
-        refreshProfileEmail(view)
+                } else {
+
+                    nameView.text = "Profile unavailable"
+                    emailView.text = "Could not load account details"
+
+                    Toast.makeText(
+                        requireContext(),
+                        "Could not load your profile " +
+                                "(${result.statusCode}).",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
-    private fun openPage(fragment: Fragment){
+
+        }.start()
+    }
+
+    private fun loadSavedImage(root: View) {
+        val preferences = requireContext() .getSharedPreferences("MyPrefs", Context.MODE_PRIVATE )
+        val savedImageUri = preferences.getString("profile_image_uri", null)
+if(savedImageUri.isNullOrBlank()){return}
+
+
+        try {
+
+            root.findViewById<ImageView>(
+                R.id.profile_image
+            ).setImageURI(
+                Uri.parse(savedImageUri)
+            )
+
+        } catch (exception: Exception) {
+
+            Log.e(
+                "ProfileFragment",
+                "Could not load saved profile image",
+                exception
+            )
+        }
+    }
+
+    private fun openPage(fragment: Fragment) {
+
         parentFragmentManager.beginTransaction()
-            .replace(R.id.container, fragment)
+            .replace(
+                R.id.container,
+                fragment
+            )
             .addToBackStack(null)
             .commit()
     }
 
+    private fun confirmLogout() {
 
-  private fun refreshProfileEmail(root: View) {
-      val preferences = requireContext().getSharedPreferences(
-          "user_prefs",
-          Context.MODE_PRIVATE)
-
-      val savedEmail = preferences.getString("user_email", "null")
-      if (!savedEmail.isNullOrBlank()) {
-          root.findViewById<TextView>(R.id.profile_email).text = savedEmail
-      }
-  }
-
-        override fun onResume(){
-        super.onResume()
-            view?.let{ root ->
-                refreshProfileEmail(root)
-
+        AlertDialog.Builder(requireContext())
+            .setTitle("Log out")
+            .setMessage(
+                "Are you sure you want to log out of your account?"
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Log out") { _, _ ->
+                signOutResident()
             }
+            .show()
+    }
 
-        }
+    private fun signOutResident() {
 
-    companion object {
+        ResidentSession.accessToken = null
 
-        @JvmStatic
-        fun newInstance(param1: String, param2: String) =
-            ProfileFragment().apply {
-                arguments = Bundle().apply {
-                    putString(ARG_PARAM1, param1)
-                    putString(ARG_PARAM2, param2)
+        PublicClientApplication
+            .createSingleAccountPublicClientApplication(
+                requireContext().applicationContext,
+                R.raw.auth_config_ciam_auth,
+
+                object :
+                    IPublicClientApplication
+                    .ISingleAccountApplicationCreatedListener {
+
+                    override fun onCreated(
+                        application:
+                        ISingleAccountPublicClientApplication
+                    ) {
+
+                        application.signOut(
+                            object :
+                                ISingleAccountPublicClientApplication
+                                .SignOutCallback {
+
+                                override fun onSignOut() {
+                                    finishLogout()
+                                }
+
+                                override fun onError(
+                                    exception: MsalException
+                                ) {
+
+                                    Log.e(
+                                        "ProfileFragment",
+                                        "Microsoft sign-out failed",
+                                        exception
+                                    )
+
+                                    finishLogout()
+                                }
+                            }
+                        )
+                    }
+
+                    override fun onError(
+                        exception: MsalException
+                    ) {
+
+                        Log.e(
+                            "ProfileFragment",
+                            "Could not initialise Microsoft sign-out",
+                            exception
+                        )
+
+                        finishLogout()
+                    }
                 }
+            )
+    }
+
+    private fun finishLogout() {
+
+        activity?.runOnUiThread {
+
+            if (!isAdded) {
+                return@runOnUiThread
             }
+
+            ResidentSession.accessToken = null
+
+            val intent = Intent(
+                requireContext(),
+                Login::class.java
+            ).apply {
+
+                flags =
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }
+
+            startActivity(intent)
+        }
     }
 }

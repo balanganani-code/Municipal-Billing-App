@@ -1,14 +1,284 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    tools:context=".PaymentFragment">
+    tools:context=".PaymentFragment"
+    android:fillViewport="true"
+    android:background="@color/page_background">
 
-    <!-- TODO: Update blank fragment layout -->
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:padding="20dp">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:gravity="center_vertical"
+          android:padding="20dp"
+          android:layout_marginBottom="20dp">
+
+          <TextView
+              android:id="@+id/backBtn"
+              android:layout_width="44dp"
+              android:layout_height="44dp"
+              android:background="@drawable/bg_payment_card"
+              android:gravity="center"
+              android:text="←"
+              android:textSize="26sp"
+              android:textColor="@color/navy_blue"
+android:clickable="true"
+              android:focusable="true"
+              android:contentDescription="Go back " />
+
+          <TextView
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:text="Payment"
+              android:textColor="@color/description_text"
+              android:textSize="20sp"
+              android:textStyle="bold"
+              android:layout_marginStart="12dp"/>
+
+
+      </LinearLayout>
+
+<TextView
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="Pay your municipal bill"
+    android:textColor="@color/description_text"
+    android:textSize="21sp"
+    android:textStyle="bold"
+   />
+
+      <TextView
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="6dp"
+          android:layout_marginBottom="20dp"
+          android:text="Review your outstanding balance"
+          android:textColor="@color/blue"
+          android:textSize="14sp"/>
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+android:orientation="vertical"
+          android:background="@drawable/bg_payment_balance"
+          android:padding="20dp"
+          android:layout_marginBottom="20dp">
+
+
+          <TextView
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="AMOUNT DUE"
+              android:textSize="12sp"
+              android:textStyle="bold"/>
+
+          <TextView
+              android:id="@+id/amountDue"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="8dp"
+              android:textColor="@color/white"
+              android:textSize="30sp"
+              android:textStyle="bold"
+              android:text="R2000.00"
+              />
+
+
+<TextView
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="4dp"
+    android:text="Outstanding municipal balance"
+
+    android:textColor="@color/white"/>
+  </LinearLayout>
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_payment_card"
+    android:padding="16dp"
+    android:layout_marginBottom="16dp">
+
     <TextView
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:text="@string/hello_blank_fragment" />
+        android:layout_height="wrap_content"
+        android:text="Payment Details"
+        android:textColor="@color/navy_blue"
+        android:textSize="17sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="14dp"/>
 
-</FrameLayout>
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Payment date"
+        android:textColor="@color/blue"
+        android:textSize="14sp"
+      />
+
+    <TextView
+        android:id="@+id/paymentDate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_payment_input"
+        android:padding="12dp"
+        android:text="12 October 2026"
+        android:textColor="@color/description_text"
+        android:textSize="14sp"
+        />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Invoice"
+        android:textColor="@color/blue"
+        android:textSize="14sp"
+        android:layout_marginTop="16dp"
+        />
+
+<TextView
+    android:id="@+id/servicesOnBill"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:background="@drawable/bg_payment_input"
+    android:padding="12dp"
+    android:text="Water, Electricity, Refuse removal, Property rates"
+    android:textColor="@color/description_text"
+    android:textSize="14sp"
+    />
+
+
+
+
+</LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@drawable/bg_payment_card"
+        android:padding="16dp"
+        android:layout_marginBottom="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Amount you want to pay(R)"
+            android:textColor="@color/blue"
+            android:textStyle="bold"
+            android:textSize="17sp"/>
+
+    <EditText
+        android:id="@+id/amountInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_payment_input"
+        android:padding="14dp"
+        android:singleLine="true"
+        android:textColor="@color/description_text"
+        android:textColorHint="@color/description_text"
+        android:textSize="17sp"
+        android:hint="Enter amount, e.g 500.00"
+        android:inputType="numberDecimal"
+        />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="You can pay your outstanding balance"
+        android:textColor="@color/navy_blue"
+        android:textSize="13sp"/>
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="16dp"
+        android:background="@color/blue"/>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Estimated balance after payment"
+        android:textColor="@color/black"
+        android:textSize="13sp"/>
+
+    <TextView
+        android:id="@+id/remainingBalance"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:padding="12dp"
+        android:text="R1500.00"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_payment_card"
+        android:padding="16dp"
+        android:layout_marginBottom="20dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Payment method"
+            android:textColor="@color/black"
+            android:textSize="17sp"
+            android:textStyle="bold"/>
+    <RadioGroup
+        android:id="@+id/paymentMethodGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginTop="8dp">
+
+        <RadioButton
+            android:id="@+id/demoCardPayment"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:buttonTint="@color/navy_blue"
+            android:checked="true"
+            android:text="Card payment"
+            android:textColor="@color/blue"/>
+
+        <RadioButton
+            android:id="@+id/demoEft"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:buttonTint="@color/blue"
+            android:text="Eft payment"
+            android:textColor="@color/blue"/>
+    </RadioGroup>
+
+    </LinearLayout>
+    <Button
+        android:id="@+id/confirmPaymentBtn"
+        android:layout_width="match_parent"
+        android:layout_height="54dp"
+        android:background="@drawable/bg_payment_button"
+        android:backgroundTint="@null"
+        android:text="Confirm Payment"
+        android:textColor="@color/muted_blue"
+        android:textAllCaps="false"
+        android:textSize="16sp"
+android:textStyle="bold"    />
+
+  </LinearLayout>
+</ScrollView>

@@ -261,56 +261,6 @@ android:text="App Information"
 
 
 
-
-    <!-- Web Portal Section -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/web_portal_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        app:cardCornerRadius="12dp"
-        app:cardElevation="2dp"
-        app:strokeColor="@color/muted_blue"
-        app:strokeWidth="1dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <!-- Section heading -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Need more services?"
-                android:textColor="@color/blue"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <!-- Description -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Visit our web portal to explore additional account features and municipal services."
-                android:textColor="@color/description_text"
-                android:textSize="14sp" />
-
-            <!-- Web portal button -->
-            <Button
-                android:id="@+id/btn_web_portal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="Visit Web Portal"
-                android:textAllCaps="false" />
-
-        </LinearLayout>
-
-    </com.google.android.material.card.MaterialCardView>
-
-
 </LinearLayout>
 
 

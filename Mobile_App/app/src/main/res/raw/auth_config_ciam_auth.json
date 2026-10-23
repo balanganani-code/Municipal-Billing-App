@@ -1,0 +1,13 @@
+
+{
+  "client_id": "f033ff00-922a-4569-844f-b5c53c2cd207",
+  "authorization_user_agent": "DEFAULT",
+  "redirect_uri": "msauth://com.example.mobiles/i1X6%2BFzl4ubCHCNroi5RE0MtX9M%3D",
+  "account_mode": "SINGLE",
+  "authorities": [
+    {
+      "type": "CIAM",
+      "authority_url": "https://itmda3externalid.ciamlogin.com/ITMDA3ExternalID.onmicrosoft.com/"
+    }
+  ]
+}

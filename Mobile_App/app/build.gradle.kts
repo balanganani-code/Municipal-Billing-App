@@ -4,9 +4,7 @@ plugins {
 
 android {
     namespace = "com.example.mobiles"
-    compileSdk {
-        version = release(36)
-    }
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.example.mobiles"
@@ -48,10 +46,9 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     implementation("androidx.cardview:cardview:1.0.0")
-
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-
-
+    
+    // MSAL dependency with display-mask excluded to fix resolution error
+    implementation("com.microsoft.identity.client:msal:8.6.0") {
+        exclude(group = "com.microsoft.device.display", module = "display-mask")
+    }
 }
