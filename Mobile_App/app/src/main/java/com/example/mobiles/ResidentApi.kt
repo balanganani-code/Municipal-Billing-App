@@ -51,6 +51,7 @@ val statusCode = conn.responseCode
             }
             val responseBody = responseStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             ApiResponse(statusCode = statusCode, body = responseBody)
+
         } catch (exception: Exception) {
             ApiResponse(statusCode = -1, body = exception.message ?: "Network request failed")
         } finally {

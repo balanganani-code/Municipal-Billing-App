@@ -18,54 +18,110 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import org.json.JSONObject
 import java.util.Locale
+import androidx.core.view.isNotEmpty
 
 class QueryFragment : Fragment() {
 
     private var selectedFileName: String? = null
-private lateinit var fileNameTextView: TextView
-private lateinit var queryContainer: LinearLayout
-companion object{ private const val MAX_FILE_SIZE_BYTES = 2L * 1024L * 1024L}
+    private lateinit var fileNameTextView: TextView
+    private lateinit var queryContainer: LinearLayout
+    companion object{ private const val MAX_FILE_SIZE_BYTES = 2L * 1024L * 1024L}
     private val filePicker = registerForActivityResult( ActivityResultContracts.OpenDocument()) { uri: Uri?->
 
-  if(uri!=null){handleSelectedFile(uri) }}
-  override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-return inflater.inflate(R.layout.fragment_query, container, false)}
+        if(uri!=null){handleSelectedFile(uri) }}
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+        return inflater.inflate(R.layout.fragment_query, container, false)}
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val categorySpinner = view.findViewById<Spinner>(R.id.category_spinner)
 
         val issueDescriptionInput = view.findViewById<EditText>(R.id.issue_description)
-val contactSpinner=view.findViewById<Spinner>(R.id.spinner_contact)
+
+        val contactSpinner=view.findViewById<Spinner>(R.id.spinner_contact)
+
         val uploadButton =view.findViewById<Button>(R.id.upload)
+
         fileNameTextView = view.findViewById(R.id.file_name)
+
         val submitButton = view.findViewById<Button>(R.id.submit_btn)
+
         queryContainer = view.findViewById(R.id.query_container)
+
         queryContainer.removeAllViews()
         val token = ResidentSession.accessToken
-        if (token.isNullOrBlank()) { showQueryMessage("Please sign in to submit a query.")} else{loadQueries(token)}
+        if (token.isNullOrBlank()) {
+            showQueryMessage("Please sign in to submit a query.")
+        }
+        else{loadQueries(token)}
 
-        uploadButton.setOnClickListener {filePicker.launch(arrayOf("application/pdf", "image/png", "image/jpeg"))}
+        uploadButton.setOnClickListener{filePicker
+            .launch(arrayOf("application/pdf", "image/png", "image/jpeg")
+            )
+        }
 
         submitButton.setOnClickListener {
             val category = categorySpinner.selectedItem.toString()?.trim().orEmpty()
+
             val description = issueDescriptionInput.text.toString()?.trim().orEmpty()
+
             val contactMethod = contactSpinner.selectedItem.toString()?.trim().orEmpty()
-            if (category.isBlank()) {Toast.makeText(requireContext(), "Please select a category.", Toast.LENGTH_SHORT).show()
+
+            if (category.isBlank()
+                )
+            {Toast.makeText(requireContext(),
+                "Please select a category.",
+                Toast.LENGTH_SHORT).show()
                 return@setOnClickListener}
-            if(description.isBlank()){ issueDescriptionInput.error="Please enter a description."
-               issueDescriptionInput.requestFocus()}
-            if(contactMethod.isBlank()){Toast.makeText(requireContext(), "Please select a contact method.", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener}
+
+            if (description.isBlank()
+                )
+            { issueDescriptionInput
+                .error="Please enter a description."
+
+                issueDescriptionInput.requestFocus()
+            }
+
+            if(contactMethod.isBlank()
+                )
+            {Toast.makeText(requireContext(),
+                "Please select a contact method.",
+                Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
             val accessToken = ResidentSession.accessToken
-            if (accessToken.isNullOrBlank()) {Toast.makeText(requireContext(), "Please sign in again.", Toast.LENGTH_LONG).show()
-                return@setOnClickListener }
-            val jsonBody = JSONObject() .put("category", category).put("description", description).put("contact_method", contactMethod)
-            .toString()
-val attachmentWasSelected=!selectedFileName.isNullOrBlank()
-            submitButton.isEnabled = false
-            Thread{ val result = ResidentApi.post( path="/api/me/queries", token=accessToken, jsonBody=jsonBody)
-                activity?.runOnUiThread { if (!isAdded) {return@runOnUiThread}
+
+            if (accessToken.isNullOrBlank()
+                )
+            {Toast.makeText(requireContext(),
+                "Please sign in again.",
+                Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+
+            val jsonBody = JSONObject()
+                .put("category",
+                    category)
+                .put("description",
+                    description)
+                .put("contact_method",
+                    contactMethod)
+                .toString()
+
+            val attachmentWasSelected=!selectedFileName
+                .isNullOrBlank()
+            submitButton
+                .isEnabled = false
+
+            Thread{
+                val result = ResidentApi
+                    .post( path="/api/me/queries",
+                        token=accessToken,
+                        jsonBody=jsonBody)
+
+                activity?.runOnUiThread {
+                    if (!isAdded) {return@runOnUiThread}
 
                     submitButton.isEnabled = true
                     if (result.statusCode in 200..299) {
@@ -74,10 +130,9 @@ val attachmentWasSelected=!selectedFileName.isNullOrBlank()
                         fileNameTextView.text = "No file chosen"
                         loadQueries(accessToken)
                         val message = if (attachmentWasSelected) {
-                            "Query submitted.The current API" +
-                                    "does not upload the selected file" + "or save contact preferences"
+                            "Query submitted."
                         } else {
-                            "Query submitted.The current API" + " does not save contact preferences."
+                            "Query submitted."
                         }
                         Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
                     } else {
@@ -94,25 +149,29 @@ val attachmentWasSelected=!selectedFileName.isNullOrBlank()
     private fun loadQueries(accessToken: String) {
 
         Thread { val result = ResidentApi.get(
-                path = "/api/me/queries",
-                token = accessToken)
+            path = "/api/me/queries",
+            token = accessToken)
             activity?.runOnUiThread {
                 if (!isAdded) { return@runOnUiThread }
                 if (result.statusCode !in 200..299) { Toast.makeText(
-                        requireContext(),
-                        "Could not load queries " +
-                                "(${result.statusCode}): " +
-                                apiErrorText(result),
-                        Toast.LENGTH_LONG).show()
+                    requireContext(),
+                    "Could not load queries " +
+                            "(${result.statusCode}): " +
+                            apiErrorText(result),
+                    Toast.LENGTH_LONG).show()
                     return@runOnUiThread }
+
                 val queries = try {
                     JSONObject(result.body)
-                        .optJSONArray("queries") } catch (exception: Exception) { null }
-                if (queries == null) { Toast.makeText(
-                        requireContext(),
-                        "The server response did not contain " +
-                                "the expected queries list.",
-                        Toast.LENGTH_LONG).show()
+                        .optJSONArray("queries")
+                } catch (exception: Exception) { null }
+                if (queries == null)
+
+                { Toast.makeText(
+                    requireContext(),
+                    "The server response did not contain " +
+                            "the expected queries list.",
+                    Toast.LENGTH_LONG).show()
                     return@runOnUiThread }
 
                 queryContainer.removeAllViews()
@@ -120,12 +179,22 @@ val attachmentWasSelected=!selectedFileName.isNullOrBlank()
                     return@runOnUiThread}
                 for (i in 0 until queries.length()) {
                     val item = queries.optJSONObject(i) ?: continue
+
                     val queryId = item.optString("query_id", "")
+
                     val reference = if (queryId.isNotBlank()) { "Q-$queryId" } else { "Saved query" }
+
                     val category = item.optString("category","Query")
+
                     val description = item.optString("description", "")
+
                     val status = item.optString("status", "Open")
-                    addQueryCard(reference = reference, category = category, issueDescription = description, status = status) } } }.start() }
+
+                    addQueryCard(reference = reference, category = category, issueDescription = description, status = status)
+                }
+            }
+        }.start()
+    }
 
     private fun showQueryMessage(message: String) {
 
@@ -224,7 +293,7 @@ val attachmentWasSelected=!selectedFileName.isNullOrBlank()
 
         Toast.makeText(
             requireContext(),
-            "File selected. The current API cannot upload it.",
+            "File cannot be uploaded.",
             Toast.LENGTH_LONG
         ).show()
     }
@@ -299,7 +368,7 @@ val attachmentWasSelected=!selectedFileName.isNullOrBlank()
         status: String
     ) {
 
-        if (queryContainer.childCount > 0) {
+        if (queryContainer.isNotEmpty()) {
 
             val divider = View(requireContext()).apply {
 
@@ -411,11 +480,11 @@ val attachmentWasSelected=!selectedFileName.isNullOrBlank()
             )
 
 
-           if (bold) {
+            if (bold) {
                 setPadding(
                     0,
-                                        0,
-0,
+                    0,
+                    0,
                     dpToPx(4)
                 )
             } else {

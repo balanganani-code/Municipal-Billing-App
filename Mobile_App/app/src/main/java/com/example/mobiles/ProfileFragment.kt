@@ -20,7 +20,6 @@ import com.microsoft.identity.client.ISingleAccountPublicClientApplication
 import com.microsoft.identity.client.PublicClientApplication
 import com.microsoft.identity.client.exception.MsalException
 import org.json.JSONObject
-import java.security.PrivateKey
 
 class ProfileFragment : Fragment() {
 
@@ -28,10 +27,14 @@ class ProfileFragment : Fragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View { return inflater.inflate(
-            R.layout.fragment_profile,container,false)}
+    ): View {
+        return inflater.inflate(
+            R.layout.fragment_profile, container, false
+        )
+    }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) { super.onViewCreated(view, savedInstanceState)
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
 
         view.findViewById<LinearLayout>(
             R.id.account_details
@@ -60,6 +63,7 @@ class ProfileFragment : Fragment() {
         loadSavedImage(view)
     }
 
+
     override fun onResume() {
         super.onResume()
 
@@ -74,102 +78,80 @@ class ProfileFragment : Fragment() {
         val nameView = root.findViewById<TextView>(R.id.profile_name)
         val emailView = root.findViewById<TextView>(R.id.profile_email)
         val token = ResidentSession.accessToken
-        if (token.isNullOrBlank()) { nameView.text = "Account unavailable"
+        if (token.isNullOrBlank()) {
+            nameView.text = "Account unavailable"
             emailView.text = "Please sign in again"
-            return }
+            return
+        }
 
-        nameView.text = "Loading profile..."
-        emailView.text = "Loading email..."
 
-        Thread{ val result = ResidentApi.get(path="/api/me", token=token)
 
-            activity?.runOnUiThread {
+        nameView.text="Loading profile.."
+        emailView.text="Loading profile.."
 
-                if (
-                    !isAdded ||
-                    this@ProfileFragment.view !== root
-                ) {
-                    return@runOnUiThread
-                }
 
+      Thread {
+          val result= ResidentApi.get(path="/api/me",token=token)
+          activity?.runOnUiThread {
+              if (!isAdded ||  this@ProfileFragment.view!==root) {
+                  return@runOnUiThread
+              }
                 if (result.statusCode in 200..299) {
-
                     try {
-
                         val profile = JSONObject(result.body)
-                        val firstName = profile.optString(
-                            "first_name", "")
-                        val lastName = profile.optString(
-                            "last_name", "")
-                        val fullName = listOf(firstName, lastName)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" ")
 
-                        nameView.text =
-                            fullName.ifBlank { "Resident" }
+                        val firstName = profile.optString("first_name", "")
 
-                        emailView.text = profile.optString(
-                            "email",
-                            ""
-                        ).ifBlank {
-                            "No email available"
-                        }
+                        val lastName = profile.optString("last_name", "")
+                        val fullName =
+                            listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ")
+                        val nameView = fullName.ifBlank { "Resident" }
 
+                        val email = profile.optString("email", "").ifBlank { "No email available" }
                     } catch (exception: Exception) {
+
 
                         nameView.text = "Profile unavailable"
                         emailView.text = "Could not read account details"
-
-                        Log.e(
-                            "ProfileFragment",
-                            "Could not read profile response",
-                            exception
-                        )
+                        Log.e("ProfileFragment", "Could not read profile response", exception)
                     }
 
-                } else {
+                }else{
 
-                    nameView.text = "Profile unavailable"
-                    emailView.text = "Could not load account details"
 
+       nameView.text="Profile unavailable"
+                    emailView.text="Could not read account details"
                     Toast.makeText(
                         requireContext(),
-                        "Could not load your profile " +
-                                "(${result.statusCode}).",
+                        "Could not load profile " +"(${result.statusCode}).",
                         Toast.LENGTH_LONG
                     ).show()
                 }
             }
-
         }.start()
     }
 
-    private fun loadSavedImage(root: View) {
-        val preferences = requireContext() .getSharedPreferences("MyPrefs", Context.MODE_PRIVATE )
-        val savedImageUri = preferences.getString("profile_image_uri", null)
-if(savedImageUri.isNullOrBlank()){return}
+
+ private fun loadSavedImage(root: View) {
+     val sharedPreferences = requireContext().getSharedPreferences("Resident", Context.MODE_PRIVATE)
+     val savedImageUri = sharedPreferences.getString("profile_image_uri", null)
+     if (savedImageUri.isNullOrBlank()) {
+         return
+     }
 
 
-        try {
+     try {
+         root.findViewById<ImageView>(R.id.profile_image
+         ).setImageURI(Uri.parse(savedImageUri))
+     } catch (exception: Exception) {
+         Log.e("ProfileFragment", "Could not load saved image", exception)
+     }
+ }
 
-            root.findViewById<ImageView>(
-                R.id.profile_image
-            ).setImageURI(
-                Uri.parse(savedImageUri)
-            )
 
-        } catch (exception: Exception) {
 
-            Log.e(
-                "ProfileFragment",
-                "Could not load saved profile image",
-                exception
-            )
-        }
-    }
 
-    private fun openPage(fragment: Fragment) {
-
+    private fun openPage(fragment: Fragment){
         parentFragmentManager.beginTransaction()
             .replace(
                 R.id.container,
@@ -180,42 +162,38 @@ if(savedImageUri.isNullOrBlank()){return}
     }
 
     private fun confirmLogout() {
-
         AlertDialog.Builder(requireContext())
-            .setTitle("Log out")
-            .setMessage(
-                "Are you sure you want to log out of your account?"
-            )
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Log out") { _, _ ->
+            .setTitle("log out")
+            .setMessage("Are you sure you want to sign out?")
+            .setNegativeButton("No", null)
+            .setPositiveButton("Yes") { _, _ ->
                 signOutResident()
             }
             .show()
     }
 
-    private fun signOutResident() {
-
-        ResidentSession.accessToken = null
+    private fun signOutResident(){
+        ResidentSession.accessToken=null
 
         PublicClientApplication
             .createSingleAccountPublicClientApplication(
                 requireContext().applicationContext,
                 R.raw.auth_config_ciam_auth,
 
-                object :
-                    IPublicClientApplication
-                    .ISingleAccountApplicationCreatedListener {
+                object:
+                IPublicClientApplication
+                .ISingleAccountApplicationCreatedListener{
 
                     override fun onCreated(
-                        application:
-                        ISingleAccountPublicClientApplication
-                    ) {
+                    application:
+                    ISingleAccountPublicClientApplication,
+              ){
+
 
                         application.signOut(
                             object :
                                 ISingleAccountPublicClientApplication
                                 .SignOutCallback {
-
                                 override fun onSignOut() {
                                     finishLogout()
                                 }
@@ -223,13 +201,11 @@ if(savedImageUri.isNullOrBlank()){return}
                                 override fun onError(
                                     exception: MsalException
                                 ) {
-
                                     Log.e(
                                         "ProfileFragment",
                                         "Microsoft sign-out failed",
                                         exception
                                     )
-
                                     finishLogout()
                                 }
                             }
@@ -239,13 +215,11 @@ if(savedImageUri.isNullOrBlank()){return}
                     override fun onError(
                         exception: MsalException
                     ) {
-
                         Log.e(
                             "ProfileFragment",
-                            "Could not initialise Microsoft sign-out",
+                            "Microsoft sign-out failed",
                             exception
                         )
-
                         finishLogout()
                     }
                 }
@@ -253,26 +227,16 @@ if(savedImageUri.isNullOrBlank()){return}
     }
 
     private fun finishLogout() {
-
         activity?.runOnUiThread {
-
             if (!isAdded) {
                 return@runOnUiThread
             }
-
             ResidentSession.accessToken = null
-
-            val intent = Intent(
-                requireContext(),
-                Login::class.java
-            ).apply {
-
-                flags =
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TASK
+            val intent = Intent(requireContext(), Login::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }
-
             startActivity(intent)
+
         }
     }
 }

@@ -75,38 +75,36 @@ class BillsFragment : Fragment() {
         val invoices: List<Invoice>
     )
 
-    private val pdfCreator =
-        registerForActivityResult(
-            ActivityResultContracts.CreateDocument("application/pdf")
-        ) { uri: Uri? ->
 
-            val invoice = pendingPdfInvoice
 
-            if (uri != null && invoice != null) {
-                try {
+
+    private val pdfCreator=
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")
+        ){uri:Uri?->
+            val invoice=pendingPdfInvoice
+            if (uri!=null&&invoice!=null){
+                try{
                     createInvoicePdf(
-                        uri = uri,
-                        invoice = invoice,
-                        propertyAddress = pendingPdfAddress
+                        uri=uri,
+                        invoice=invoice,
+                        propertyAddress=pendingPdfAddress
                     )
-
                     Toast.makeText(
                         requireContext(),
                         "Invoice PDF saved successfully.",
                         Toast.LENGTH_LONG
                     ).show()
-
-                } catch (exception: Exception) {
+                }catch (exception:Exception){
                     Toast.makeText(
                         requireContext(),
                         "Could not save the invoice PDF.",
                         Toast.LENGTH_LONG
                     ).show()
-                }
-            }
 
-            pendingPdfInvoice = null
-        }
+                }
+                }
+                pendingPdfInvoice=null
+            }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -129,12 +127,17 @@ class BillsFragment : Fragment() {
         billsRoot = view
 
         residentNameText = view.findViewById(R.id.residentNameText)
+
         propertyAddressText = view.findViewById(R.id.propertyAddressText)
-        outstandingBalanceText =
-            view.findViewById(R.id.outstandingBalanceText)
+
+        outstandingBalanceText = view.findViewById(R.id.outstandingBalanceText)
+
         invoiceSummaryText = view.findViewById(R.id.invoiceSummaryText)
+
         pageMessageText = view.findViewById(R.id.pageMessageText)
+
         retryBillsButton = view.findViewById(R.id.retryBillsButton)
+
         invoiceContainer = view.findViewById(R.id.invoiceContainer)
 
         retryBillsButton?.setOnClickListener {
@@ -188,85 +191,70 @@ class BillsFragment : Fragment() {
         }.start()
     }
 
-    private fun fetchBills(token: String): BillsData {
-        val propertyResponse = ResidentApi.get(
-            path = "/api/me/properties",
-            token = token
+    private fun fetchBills(token: String):BillsData{
+        val propertyResponse=ResidentApi.get(
+            path="/api/me/properties",
+            token=token
         )
-
         checkResponse(
             propertyResponse,
             "Could not load your property"
         )
-
-        val propertyPayload = JSONObject(propertyResponse.body)
-
-        val residentName = listOf(
-            propertyPayload.optString("first_name", ""),
-            propertyPayload.optString("last_name", "")
+        val propertyPayload=JSONObject(propertyResponse.body)
+        val residentName=listOf(
+            propertyPayload.optString("first_name",""),
+            propertyPayload.optString("last_name","")
         ).filter { it.isNotBlank() }
             .joinToString(" ")
             .ifBlank { "Resident" }
-
-        val propertyArray =
-            propertyPayload.optJSONArray("properties") ?: JSONArray()
-
-        if (propertyArray.length() == 0) {
+val propertyArray=propertyPayload.optJSONArray("properties")?:JSONArray()
+        if (propertyArray.length()==0){
             return BillsData(
-                residentName = residentName,
-                property = null,
-                invoices = emptyList()
+                residentName=residentName,
+                property=null,
+                invoices=emptyList()
             )
         }
-
-        val propertyObject = propertyArray.getJSONObject(0)
-        val propertyId = propertyObject.optInt("property_id", -1)
-
-        if (propertyId < 0) {
+        val propertyObject=propertyArray.getJSONObject(0)
+        val propertyId=propertyObject.optInt("property_id",-1)
+        if (propertyId<0){
             throw IllegalStateException(
                 "The property information did not contain a property ID."
             )
         }
-
-        val address = listOf(
-            propertyObject.optString("street_address", ""),
-            propertyObject.optString("suburb", ""),
-            propertyObject.optString("city", ""),
-            propertyObject.optString("postal_code", "")
-        ).filter {
-            it.isNotBlank() && it != "null"
+        val address=listOf(
+            propertyObject.optString("street_address",""),
+            propertyObject.optString("suburb",""),
+            propertyObject.optString("city",""),
+            propertyObject.optString("postal_code","")
+                    ).filter {
+            it.isNotBlank()&&it!="null"
         }.joinToString(", ")
             .ifBlank { "Address unavailable" }
-
-        val property = Property(
-            id = propertyId,
-            address = address
+        val property=Property(
+            id=propertyId,
+            address=address
         )
-
-        val invoiceResponse = ResidentApi.get(
-            path = "/api/me/invoices",
-            token = token
+        val invoiceResponse=ResidentApi.get(
+            path="/api/me/invoices",
+            token=token
         )
-
         checkResponse(
             invoiceResponse,
             "Could not load invoices"
         )
-
-        val paymentResponse = ResidentApi.get(
-            path = "/api/me/payments",
-            token = token
+        val paymentResponse=ResidentApi.get(
+            path="/api/me/payments",
+            token=token
         )
-
         checkResponse(
             paymentResponse,
             "Could not load payment history"
         )
 
-        val paymentPayload = JSONObject(paymentResponse.body)
-        val paymentArray =
-            paymentPayload.optJSONArray("payments") ?: JSONArray()
 
+        val paymentPayload=JSONObject(paymentResponse.body)
+        val paymentArray=paymentPayload.optJSONArray("payments")?:JSONArray()
         val paidTotals = mutableMapOf<Int, Double>()
         val paymentDates = mutableMapOf<Int, String>()
 
@@ -465,16 +453,14 @@ class BillsFragment : Fragment() {
             )
         }
     }
-
-    private fun showError(root: View, message: String) {
-        pageMessageText?.text = message
-        pageMessageText?.visibility = View.VISIBLE
-        retryBillsButton?.visibility = View.VISIBLE
-
-        if (residentNameText?.text.isNullOrBlank()) {
-            residentNameText?.text = "Resident"
-        }
+private fun showError(root: View, message: String) {
+    pageMessageText?.text = message
+    pageMessageText?.visibility = View.VISIBLE
+    retryBillsButton?.visibility = View.VISIBLE
+    if (residentNameText?.text.isNullOrBlank()) {
+        residentNameText?.text = "Resident"
     }
+}
 
     private fun createInvoiceCard(
         invoice: Invoice,

@@ -135,6 +135,7 @@ android:orientation="vertical"
         android:text="12 October 2026"
         android:textColor="@color/description_text"
         android:textSize="14sp"
+
         />
 
     <TextView

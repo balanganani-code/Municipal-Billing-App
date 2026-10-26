@@ -52,7 +52,8 @@ class PaymentFragment : Fragment(R.layout.fragment_payment) {
                     putDouble(ARG_AMOUNT_DUE, amountDue)
                     putString(ARG_SERVICES, servicesForPayment)
                 }
-            }}
+            }
+        }
 
         fun newInstanceForInvoice(
             invoiceId: Int
@@ -326,6 +327,7 @@ class PaymentFragment : Fragment(R.layout.fragment_payment) {
         return null
     }
 
+
     private fun loadInvoiceServices(
         accessToken: String,
         invoiceId: Int
@@ -449,9 +451,11 @@ class PaymentFragment : Fragment(R.layout.fragment_payment) {
         }
 
         val paymentAmount = parseMoney(enteredText)
-        if (paymentAmount == null){ amountInput.error = "Please enter a valid amount."
+        if (paymentAmount == null) {
+            amountInput.error = "Please enter a valid amount."
             amountInput.requestFocus()
-            return}
+            return
+        }
 
         val remaining = amountDue
             .subtract(paymentAmount)
@@ -543,10 +547,8 @@ class PaymentFragment : Fragment(R.layout.fragment_payment) {
                 "Invoice: #$invoiceId\n" +
                         "Amount: ${formatCurrency(paymentAmount)}\n" +
                         "Selected method: $paymentMethod\n\n" +
-                        "This will create a payment record in the " +
-                        "development database. It will not charge a " +
-                        "card or transfer money. The current API does " +
-                        "not save the selected payment method.\n\n" +
+                        "It will not charge a " +
+                        "card or transfer money. \n\n" +
                         "Continue?"
             )
             .setNegativeButton("Cancel", null)
@@ -634,7 +636,7 @@ class PaymentFragment : Fragment(R.layout.fragment_payment) {
 
                     android.widget.Toast.makeText(
                         requireContext(),
-                        "The server accepted the request, " +
+                        "TRequest accepted" +
                                 "but the remaining balance could not " +
                                 "be read. Reload this page to refresh it.",
                         android.widget.Toast.LENGTH_LONG
@@ -653,7 +655,7 @@ class PaymentFragment : Fragment(R.layout.fragment_payment) {
                 amountInput.text.clear()
                 updateRemainingBalance()
 
-                val invoiceStatus = responseJson?.optString("invoice status","Unpaid")?:"Unpaid"
+                val invoiceStatus = responseJson?.optString("invoice status", "Unpaid") ?: "Unpaid"
 
                 val paymentRecord =
                     responseJson?.optJSONObject("payment")
@@ -697,40 +699,40 @@ class PaymentFragment : Fragment(R.layout.fragment_payment) {
                     No actual money was transferred.
                     This is a development database record.
                 """.trimIndent()
-                AlertDialog.Builder(requireContext()).setTitle("Payment record created").setMessage(receiptMessage).setPositiveButton("Done", null) .show()
+                AlertDialog.Builder(requireContext()).setTitle("Payment record created")
+                    .setMessage(receiptMessage).setPositiveButton("Done", null).show()
             }
 
         }.start()
     }
 
+
+
     private fun apiErrorText(
         result: ApiResponse
-    ): String {
-
+    ):String{
         return try {
-
             JSONObject(result.body)
                 .optString("detail")
                 .ifBlank {
                     result.body
                 }
-
-        } catch (exception: Exception) {
-
+            }catch (exception:Exception){
             result.body.ifBlank {
                 "No additional error details."
             }
         }
     }
 
+
     private fun formatCurrency(
         amount: BigDecimal
-    ): String {
-
+    ):String{
         return String.format(
             Locale("en", "ZA"),
             "R%.2f",
             amount.toDouble()
         )
     }
+
 }
